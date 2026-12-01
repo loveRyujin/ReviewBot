@@ -104,6 +104,27 @@ Common placeholder descriptions:
 - `{{ .output_language }}`: Target output language identifier (e.g., `en`, `zh-cn`)
 - `{{ .output_message }}`: Original text content to be translated
 
+### Anthropic (Claude)
+
+Save the following as `reviewbot.yaml`, choose a model available to your account, and set `REVIEWBOT_AI_API_KEY` in your environment. Keep the `api_key` entry so the configuration loader can apply the environment override.
+
+```yaml
+ai:
+  provider: anthropic
+  api_key: ""
+  model: claude-sonnet-4-6
+  max_tokens: 2048
+```
+
+Run a regular review or stream the text as it arrives.
+
+```sh
+reviewbot --config reviewbot.yaml review
+reviewbot --config reviewbot.yaml review --stream
+```
+
+The default endpoint is `https://api.anthropic.com/v1/messages`. For a Messages-compatible gateway, set `ai.base_url` to its base URL (an optional trailing `/v1` is supported). The client uses the shared `proxy` settings. Sampling uses the model defaults for compatibility across Claude models. [Anthropic Messages API](https://platform.claude.com/docs/en/build-with-claude/working-with-messages)
+
 ### Check Version
 
 Display semantic version:

@@ -30,7 +30,7 @@ var availableKeys = map[string]string{
 	"proxy.timeout":                 "Maximum duration to wait for API response",
 	"ai.max_tokens":                 "Maximum token limit for generated completions",
 	"ai.temperature":                "Randomness control parameter (0-1): lower values for focused results, higher for creative variety",
-	"ai.provider":                   "Service provider selection (openai, deepseek, gemini)",
+	"ai.provider":                   "Service provider selection (openai, deepseek, gemini, anthropic)",
 	"proxy.skip_verify":             "Option to bypass TLS certificate verification",
 	"proxy.headers":                 "Additional custom HTTP headers for API requests",
 	"ai.top_p":                      "Nucleus sampling parameter: controls diversity by limiting to top percentage of probability mass",
