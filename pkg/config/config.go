@@ -12,8 +12,11 @@ const (
 	defaultLang         = "en"
 	defaultTimeout      = 30 * time.Second
 	defaultProvider     = "openai"
-	defaultModel        = "gpt-3.5-turbo"
+	defaultModel        = DefaultModel
 )
+
+// DefaultModel is the model used when none is configured.
+const DefaultModel = "gpt-3.5-turbo"
 
 var supportedLangs = map[string]struct{}{
 	"en":    {},
@@ -57,6 +60,12 @@ type AIConfig struct {
 	TopP             float32 `mapstructure:"top_p" yaml:"top_p"`
 	PresencePenalty  float32 `mapstructure:"presence_penalty" yaml:"presence_penalty"`
 	FrequencyPenalty float32 `mapstructure:"frequency_penalty" yaml:"frequency_penalty"`
+	// Auth selects how the provider is accessed: "api_key" or "subscription".
+	// Empty means the provider's default.
+	Auth string `mapstructure:"auth" yaml:"auth,omitempty"`
+	// CLIPath points at a provider's command-line tool (cursor-agent) when it
+	// is not on PATH.
+	CLIPath string `mapstructure:"cli_path" yaml:"cli_path,omitempty"`
 }
 
 // ProxyConfig tracks proxy configuration fields.

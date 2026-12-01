@@ -50,8 +50,7 @@ var reviewCmd = &cobra.Command{
 			return err
 		}
 
-		aiProvider := ai.Provider(globalConfig.AI.Provider)
-		aiModelClient, err := GetModelClient(cmd.Context(), aiProvider)
+		aiModelClient, err := newModelClient(cmd.Context())
 		if err != nil {
 			return err
 		}

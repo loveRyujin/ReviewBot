@@ -69,6 +69,7 @@ Use "reviewbot [command] --help" for more information about a command.
 - Custom prompt template directory via configuration or environment variables
 - Network configuration including proxy, base_url, and request timeout
 - Flexible AI provider and model selection via configuration or command-line arguments
+- Use a ChatGPT plan (Sign in with ChatGPT) or a Cursor subscription instead of an API key
 
 ## Usage
 
@@ -124,6 +125,58 @@ reviewbot --config reviewbot.yaml review --stream
 ```
 
 The default endpoint is `https://api.anthropic.com/v1/messages`. For a Messages-compatible gateway, set `ai.base_url` to its base URL (an optional trailing `/v1` is supported). The client uses the shared `proxy` settings. Sampling uses the model defaults for compatibility across Claude models. [Anthropic Messages API](https://platform.claude.com/docs/en/build-with-claude/working-with-messages)
+
+### Use a Subscription Instead of an API Key
+
+`ai.auth` chooses how a provider is accessed: `api_key` (`ai.api_key`) or `subscription`. Leave it empty to use the provider's default; existing API key configurations keep working unchanged. Set it per run with `--ai-auth` or `REVIEWBOT_AI_AUTH`.
+
+| Provider | Default | Supported |
+|---|---|---|
+| `openai` | `api_key` | `api_key`, `subscription` (ChatGPT plan) |
+| `deepseek`, `gemini`, `anthropic` | `api_key` | `api_key` |
+| `cursor` | `subscription` | `subscription` (cursor-agent sign-in), `api_key` (Cursor API key) |
+
+Subscription requests ignore `temperature`, `top_p`, `max_tokens`, and the penalty settings.
+
+#### ChatGPT plan (`openai`)
+
+ReviewBot uses OpenAI's [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) plan usage, available on ChatGPT Plus and Pro.
+
+```sh
+reviewbot auth login openai        # Continue with ChatGPT in your browser
+reviewbot config set ai.provider openai
+reviewbot config set ai.auth subscription
+reviewbot review                   # Using ChatGPT plan · <model> · Manage usage: …
+reviewbot auth status openai       # account, token expiry, and the models your plan offers
+reviewbot auth logout openai       # revokes the sign-in
+```
+
+- Sign-in opens your browser and receives the redirect on `http://127.0.0.1:1455/auth/callback` (another free port if 1455 is taken). On a remote machine, forward the port first (`ssh -L 1455:127.0.0.1:1455 <host>`), run `reviewbot auth login openai --port 1455` there, and open the printed URL locally.
+- Tokens are kept in `auth/chatgpt.json` in the configuration directory, readable only by you, and renew automatically; signing in again is only needed after 30 days without use or after a revocation.
+- Without `ai.model` (or with the built-in default `gpt-3.5-turbo`), the plan's first listed model is used. `auth status openai` lists the others.
+- Plan requests always go to `https://api.openai.com/v1`; `ai.base_url` is ignored so the sign-in never reaches another server. The `proxy` settings still apply.
+- When the plan limit is reached, ReviewBot stops with "Usage limit reached"; review your limits at https://chatgpt.com/settings/usage. Plus plans share a five-hour limit across all apps.
+
+#### Cursor (`cursor`)
+
+ReviewBot runs Cursor's own CLI, `cursor-agent`, in its read-only ask mode. Install it and sign in once:
+
+```sh
+reviewbot auth login cursor        # runs cursor-agent login
+reviewbot config set ai.provider cursor
+reviewbot review
+reviewbot auth status cursor       # cursor-agent status and the models your account offers
+```
+
+- Set `ai.cli_path` if `cursor-agent` is not on `PATH`. Leave `ai.model` empty for the account default, or pick one from `auth status cursor` (fast models such as `composer-2.5` suit commit messages).
+- With `ai.auth: api_key`, `ai.api_key` holds a Cursor API key, passed to the CLI as `CURSOR_API_KEY`.
+- The CLI runs in an empty working directory under ReviewBot's cache directory, so it never reads your repository; the diff is sent as the prompt.
+- Cursor applies your account's user rules to every request, and `cursor-agent` keeps a local transcript of each request (including the diff) under `~/.cursor/projects/`.
+- A request takes several seconds or more, depending on the model. `auth logout cursor` does not sign you out of the Cursor CLI; run `cursor-agent logout` for that.
+
+### Network Timeout
+
+`proxy.timeout` (default 30s) bounds connecting and each pause while a response is being received, not a whole request, so a long streamed review is not cut off. Non-streaming requests may wait up to 10 minutes (or `proxy.timeout`, if longer) for the model to finish.
 
 ### Check Version
 

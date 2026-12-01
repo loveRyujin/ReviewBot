@@ -25,6 +25,7 @@ type LoadOptions struct {
 type Overrides struct {
 	Provider string
 	Model    string
+	Auth     string
 	Git      GitOverrides
 	Review   ReviewOverrides
 	Commit   CommitOverrides
@@ -239,6 +240,9 @@ func applyOverrides(cfg *Config, ov Overrides) {
 	}
 	if ov.Model != "" {
 		cfg.AI.Model = ov.Model
+	}
+	if ov.Auth != "" {
+		cfg.AI.Auth = ov.Auth
 	}
 	if ov.Git.DiffUnified != nil {
 		cfg.Git.DiffUnified = *ov.Git.DiffUnified

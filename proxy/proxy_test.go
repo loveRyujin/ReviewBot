@@ -97,8 +97,15 @@ func TestConfig_New(t *testing.T) {
 			},
 			wantErr: false,
 			checkFunc: func(t *testing.T, client *http.Client) {
-				assert.Equal(t, 30*time.Second, client.Timeout)
-				assert.NotNil(t, client.Transport)
+				// A whole streamed request must not be capped.
+				assert.Zero(t, client.Timeout)
+				ct, ok := client.Transport.(*customTransport)
+				require.True(t, ok)
+				assert.Equal(t, 30*time.Second, ct.idle)
+				inner, ok := ct.transport.(*http.Transport)
+				require.True(t, ok)
+				assert.Equal(t, 30*time.Second, inner.TLSHandshakeTimeout)
+				assert.Equal(t, minResponseHeaderTimeout, inner.ResponseHeaderTimeout)
 			},
 		},
 		{
@@ -109,8 +116,30 @@ func TestConfig_New(t *testing.T) {
 			},
 			wantErr: false,
 			checkFunc: func(t *testing.T, client *http.Client) {
-				assert.Equal(t, 60*time.Second, client.Timeout)
-				assert.NotNil(t, client.Transport)
+				assert.Zero(t, client.Timeout)
+				ct, ok := client.Transport.(*customTransport)
+				require.True(t, ok)
+				assert.Equal(t, 60*time.Second, ct.idle)
+			},
+		},
+		{
+			name: "no timeout",
+			cfg:  Config{},
+			checkFunc: func(t *testing.T, client *http.Client) {
+				ct, ok := client.Transport.(*customTransport)
+				require.True(t, ok)
+				assert.Zero(t, ct.idle)
+				inner, ok := ct.transport.(*http.Transport)
+				require.True(t, ok)
+				assert.Zero(t, inner.ResponseHeaderTimeout)
+			},
+		},
+		{
+			name: "timeout above the header floor",
+			cfg:  Config{Timeout: 20 * time.Minute},
+			checkFunc: func(t *testing.T, client *http.Client) {
+				inner := client.Transport.(*customTransport).transport.(*http.Transport)
+				assert.Equal(t, 20*time.Minute, inner.ResponseHeaderTimeout)
 			},
 		},
 		{

@@ -3,6 +3,7 @@ package proxy
 import (
 	"crypto/tls"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -12,9 +13,17 @@ import (
 	"golang.org/x/net/proxy"
 )
 
+// minResponseHeaderTimeout bounds the wait for response headers. A
+// non-streaming completion sends its headers only once the model has
+// finished, which can take minutes, so this is never shorter than that.
+const minResponseHeaderTimeout = 10 * time.Minute
+
 type customTransport struct {
 	transport http.RoundTripper
 	headers   http.Header
+	// idle is the longest gap allowed between reads of a response body;
+	// zero means no limit.
+	idle time.Duration
 }
 
 // RoundTrip adds custom headers and forwards HTTP requests
@@ -30,7 +39,12 @@ func (c *customTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 
-	return c.transport.RoundTrip(req)
+	resp, err := c.transport.RoundTrip(req)
+	if err != nil || c.idle <= 0 || resp.Body == nil {
+		return resp, err
+	}
+	resp.Body = newIdleBody(resp.Body, c.idle)
+	return resp, nil
 }
 
 // ParseHeaders splits a comma-separated list only where a new HTTP field starts.
@@ -81,12 +95,24 @@ type Config struct {
 	SkipVerify bool
 }
 
+// New builds an HTTP client for model APIs.
+//
+// Timeout does not cap a whole request, since a streamed review can run for
+// minutes. It bounds connecting (dial and TLS handshake) and each gap while
+// a response body is read; waiting for response headers is allowed at least
+// minResponseHeaderTimeout. Requests are still cancelled by their context.
 func (cfg *Config) New() (*http.Client, error) {
-	// Create a custom HTTP transport with TLS configuration.
+	dialer := &net.Dialer{Timeout: cfg.Timeout, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
+		DialContext:         dialer.DialContext,
+		ForceAttemptHTTP2:   true,
+		TLSHandshakeTimeout: cfg.Timeout,
 		TLSClientConfig: &tls.Config{
 			InsecureSkipVerify: cfg.SkipVerify,
 		},
+	}
+	if cfg.Timeout > 0 {
+		transport.ResponseHeaderTimeout = max(cfg.Timeout, minResponseHeaderTimeout)
 	}
 
 	// Configure proxy settings if provided.
@@ -97,19 +123,23 @@ func (cfg *Config) New() (*http.Client, error) {
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
 	} else if cfg.SocksURL != "" {
-		dialer, err := proxy.SOCKS5("tcp", cfg.SocksURL, nil, proxy.Direct)
+		socks, err := proxy.SOCKS5("tcp", cfg.SocksURL, nil, dialer)
 		if err != nil {
 			return nil, fmt.Errorf("can't connect to the SOCKS5 proxy: %s", err)
 		}
-		transport.DialContext = dialer.(proxy.ContextDialer).DialContext
+		contextDialer, ok := socks.(proxy.ContextDialer)
+		if !ok {
+			return nil, fmt.Errorf("SOCKS5 dialer does not support contexts")
+		}
+		transport.DialContext = contextDialer.DialContext
 	}
 
 	// Create the HTTP client with the custom transport and headers.
 	httpClient := &http.Client{
-		Timeout: cfg.Timeout,
 		Transport: &customTransport{
 			transport: transport,
 			headers:   toHTTPHeaders(cfg.Headers),
+			idle:      cfg.Timeout,
 		},
 	}
 

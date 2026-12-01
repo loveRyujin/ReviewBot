@@ -32,6 +32,11 @@ func TestProvider_String(t *testing.T) {
 			provider: Gemini,
 			expected: "gemini",
 		},
+		{
+			name:     "Cursor provider",
+			provider: Cursor,
+			expected: "cursor",
+		},
 	}
 
 	for _, tt := range tests {

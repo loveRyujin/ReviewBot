@@ -67,6 +67,7 @@ Use "reviewbot [command] --help" for more information about a command.
 - 支持通过配置或环境变量指定自定义 Prompt 模板目录。
 - 支持 proxy、base_url、请求超时等网络相关配置。
 - 支持通过配置或命令行参数自定义 AI provider / model。
+- 支持使用 ChatGPT 套餐（Sign in with ChatGPT）或 Cursor 订阅代替 API 密钥。
 
 ## 使用方法
 ### 配置方式
@@ -117,6 +118,58 @@ reviewbot --config reviewbot.yaml review --stream
 ```
 
 默认端点为 `https://api.anthropic.com/v1/messages`。使用兼容 Messages API 的网关时，将 `ai.base_url` 设置为网关基础地址，末尾可带 `/v1`。客户端复用现有的 `proxy` 配置，并使用模型默认的采样参数，以兼容不同 Claude 模型。[Anthropic Messages API 文档](https://platform.claude.com/docs/en/build-with-claude/working-with-messages)
+
+### 使用订阅代替 API 密钥
+
+`ai.auth` 决定以何种方式访问 provider：`api_key`（使用 `ai.api_key`）或 `subscription`（订阅）。留空时使用该 provider 的默认方式，现有的 API 密钥配置无需任何修改。也可用 `--ai-auth` 或 `REVIEWBOT_AI_AUTH` 临时指定。
+
+| Provider | 默认方式 | 支持的方式 |
+|---|---|---|
+| `openai` | `api_key` | `api_key`、`subscription`（ChatGPT 套餐） |
+| `deepseek`、`gemini`、`anthropic` | `api_key` | `api_key` |
+| `cursor` | `subscription` | `subscription`（cursor-agent 登录）、`api_key`（Cursor API 密钥） |
+
+使用订阅时，`temperature`、`top_p`、`max_tokens` 及各项 penalty 设置不生效。
+
+#### ChatGPT 套餐（`openai`）
+
+ReviewBot 使用 OpenAI 官方的 [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) 套餐额度，适用于 ChatGPT Plus 和 Pro。
+
+```sh
+reviewbot auth login openai        # 在浏览器中 Continue with ChatGPT
+reviewbot config set ai.provider openai
+reviewbot config set ai.auth subscription
+reviewbot review                   # Using ChatGPT plan · <模型> · Manage usage: …
+reviewbot auth status openai       # 当前账号、令牌有效期，以及套餐可用的模型
+reviewbot auth logout openai       # 吊销登录
+```
+
+- 登录会打开浏览器，并在 `http://127.0.0.1:1455/auth/callback` 接收回调（1455 被占用时改用其他空闲端口）。在远程机器上，先转发端口（`ssh -L 1455:127.0.0.1:1455 <主机>`），在远程运行 `reviewbot auth login openai --port 1455`，再在本地浏览器打开输出的链接。
+- 令牌保存在配置目录下的 `auth/chatgpt.json`，仅当前用户可读，并会自动续期；只有连续 30 天未使用或登录被吊销后才需要重新登录。
+- 未设置 `ai.model`（或仍为内置默认值 `gpt-3.5-turbo`）时，使用套餐列出的第一个模型；`auth status openai` 可查看其余模型。
+- 套餐请求始终发往 `https://api.openai.com/v1`，会忽略 `ai.base_url`，确保登录凭证不会发往其他服务器；`proxy` 配置仍然生效。
+- 达到套餐额度时，ReviewBot 会提示 "Usage limit reached"，可在 https://chatgpt.com/settings/usage 查看用量。Plus 套餐的 5 小时额度由所有应用共享。
+
+#### Cursor（`cursor`）
+
+ReviewBot 通过 Cursor 官方命令行 `cursor-agent` 的只读 ask 模式调用。安装后登录一次即可：
+
+```sh
+reviewbot auth login cursor        # 运行 cursor-agent login
+reviewbot config set ai.provider cursor
+reviewbot review
+reviewbot auth status cursor       # cursor-agent status，以及账号可用的模型
+```
+
+- `cursor-agent` 不在 `PATH` 中时，设置 `ai.cli_path`。`ai.model` 留空使用账号默认模型，或从 `auth status cursor` 中选择（生成 commit message 适合 `composer-2.5` 这类快速模型）。
+- 设置 `ai.auth: api_key` 时，`ai.api_key` 填 Cursor API 密钥，会以 `CURSOR_API_KEY` 环境变量传给命令行。
+- 命令行在 ReviewBot 缓存目录下的空工作目录中运行，不会读取你的仓库；diff 作为提示词发送。
+- Cursor 会把账号上设置的用户规则应用到每次请求；`cursor-agent` 还会在 `~/.cursor/projects/` 下保存每次请求的本地记录（包括 diff）。
+- 每次请求耗时数秒或更长，取决于模型。`auth logout cursor` 不会退出 Cursor 命令行的登录，如需退出请运行 `cursor-agent logout`。
+
+### 网络超时
+
+`proxy.timeout`（默认 30 秒）限制的是建立连接，以及接收响应时每两次收到数据之间的间隔，而不是整个请求的时长，因此较长的流式审查不会被中途切断。非流式请求最长会等待 10 分钟（若 `proxy.timeout` 更长则以其为准）让模型生成完毕。
 
 ### 查看版本
 展示语义化版本：
