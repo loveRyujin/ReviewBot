@@ -1,0 +1,143 @@
+// Package provider builds the model client for the configured provider and
+// auth mode. Each provider says which ways of accessing it it supports, so
+// adding one is a single entry here plus its own package.
+package provider
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/loveRyujin/ReviewBot/ai"
+	"github.com/loveRyujin/ReviewBot/pkg/config"
+)
+
+// Auth is how a provider is accessed.
+type Auth string
+
+const (
+	// APIKey uses ai.api_key.
+	APIKey Auth = "api_key"
+	// Subscription uses the user's plan instead of a key.
+	Subscription Auth = "subscription"
+)
+
+type builder func(ctx context.Context, cfg *config.Config, auth Auth) (ai.TextGenerator, error)
+
+type method struct {
+	needsKey bool
+	build    builder
+}
+
+type spec struct {
+	defaultAuth Auth
+	methods     map[Auth]method
+}
+
+var registry = map[string]spec{
+	ai.OpenAI.String(): {
+		defaultAuth: APIKey,
+		methods: map[Auth]method{
+			APIKey: {needsKey: true, build: openAIWithKey},
+		},
+	},
+	ai.DeepSeek.String(): {
+		defaultAuth: APIKey,
+		methods: map[Auth]method{APIKey: {needsKey: true, build: func(_ context.Context, cfg *config.Config, _ Auth) (ai.TextGenerator, error) {
+			return cfg.DeepSeekConfig().New(cfg.ProxyConfig())
+		}}},
+	},
+	ai.Gemini.String(): {
+		defaultAuth: APIKey,
+		methods: map[Auth]method{APIKey: {needsKey: true, build: func(ctx context.Context, cfg *config.Config, _ Auth) (ai.TextGenerator, error) {
+			return cfg.GeminiConfig().New(ctx, cfg.ProxyConfig())
+		}}},
+	},
+	ai.Anthropic.String(): {
+		defaultAuth: APIKey,
+		methods: map[Auth]method{APIKey: {needsKey: true, build: func(_ context.Context, cfg *config.Config, _ Auth) (ai.TextGenerator, error) {
+			return cfg.AnthropicConfig().New(cfg.ProxyConfig())
+		}}},
+	},
+}
+
+// Names lists the supported providers.
+func Names() []string {
+	names := make([]string, 0, len(registry))
+	for name := range registry {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// Auths lists the auth modes a provider supports, its default first.
+func Auths(name string) []Auth {
+	s, ok := registry[name]
+	if !ok {
+		return nil
+	}
+	auths := []Auth{s.defaultAuth}
+	for a := range s.methods {
+		if a != s.defaultAuth {
+			auths = append(auths, a)
+		}
+	}
+	slices.Sort(auths[1:])
+	return auths
+}
+
+// ResolveAuth returns the configured auth mode, or the provider's default.
+func ResolveAuth(cfg *config.Config) (Auth, error) {
+	s, ok := registry[cfg.AI.Provider]
+	if !ok {
+		return "", fmt.Errorf("unsupported LLM provider %q (supported: %s)", cfg.AI.Provider, strings.Join(Names(), ", "))
+	}
+	auth := Auth(cfg.AI.Auth)
+	if auth == "" {
+		return s.defaultAuth, nil
+	}
+	if _, ok := s.methods[auth]; !ok {
+		return "", fmt.Errorf("provider %q does not support auth %q (supported: %s)", cfg.AI.Provider, auth, joinAuths(Auths(cfg.AI.Provider)))
+	}
+	return auth, nil
+}
+
+func joinAuths(auths []Auth) string {
+	s := make([]string, len(auths))
+	for i, a := range auths {
+		s[i] = string(a)
+	}
+	return strings.Join(s, ", ")
+}
+
+// New builds the client for the configured provider and auth mode.
+func New(ctx context.Context, cfg *config.Config) (ai.TextGenerator, error) {
+	auth, err := ResolveAuth(cfg)
+	if err != nil {
+		return nil, err
+	}
+	m := registry[cfg.AI.Provider].methods[auth]
+	if m.needsKey && strings.TrimSpace(cfg.AI.APIKey) == "" {
+		hint := "Set it with `reviewbot config set ai.api_key <key>` or the REVIEWBOT_AI_API_KEY environment variable."
+		if _, ok := registry[cfg.AI.Provider].methods[Subscription]; ok {
+			hint += " Or use your subscription: set ai.auth to subscription."
+		}
+		return nil, &ai.Error{
+			Kind:    ai.ErrAuthRequired,
+			Message: fmt.Sprintf("ai.api_key is required for provider %s with auth %s", cfg.AI.Provider, auth),
+			Hint:    hint,
+		}
+	}
+	return m.build(ctx, cfg, auth)
+}
+
+// Notice is the line to show before requests, or "" for none.
+func Notice(cfg *config.Config) string {
+	return ""
+}
+
+func openAIWithKey(_ context.Context, cfg *config.Config, _ Auth) (ai.TextGenerator, error) {
+	return cfg.OpenAIConfig().New(cfg.ProxyConfig())
+}

@@ -21,8 +21,8 @@ var (
 	replacer         = strings.NewReplacer(".", "_", "-", "_")
 	aiProviderFlag   string
 	aiModelFlag      string
+	aiAuthFlag       string
 
-	defaultConfigDir  = ".config/reviewbot"
 	defaultConfigFile = "reviewbot.yaml"
 
 	// globalConfig holds the loaded application configuration
@@ -48,6 +48,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVarP(&configPath, "config", "c", "", "config file path")
 	rootCmd.PersistentFlags().StringVar(&aiProviderFlag, "ai-provider", "", "AI provider to use for requests")
 	rootCmd.PersistentFlags().StringVar(&aiModelFlag, "ai-model", "", "AI model identifier to use")
+	rootCmd.PersistentFlags().StringVar(&aiAuthFlag, "ai-auth", "", "how to access the AI provider: api_key or subscription")
 
 	version.AddFlags(rootCmd.Flags())
 
@@ -111,6 +112,9 @@ func loadCommandConfig(cmd *cobra.Command, _ []string) error {
 	}
 	if flags.Changed("ai-model") {
 		ov.Model = aiModelFlag
+	}
+	if flags.Changed("ai-auth") {
+		ov.Auth = aiAuthFlag
 	}
 
 	globalConfig, err = config.Load(opts)
@@ -196,12 +200,5 @@ func ensureDefaultConfigFile() error {
 }
 
 func resolveDefaultConfigDir() (string, error) {
-	if configDir, err := os.UserConfigDir(); err == nil && configDir != "" {
-		return filepath.Join(configDir, "reviewbot"), nil
-	}
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(homeDir, defaultConfigDir), nil
+	return config.DefaultDir()
 }

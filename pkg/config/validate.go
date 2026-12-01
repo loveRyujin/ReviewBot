@@ -10,7 +10,6 @@ import (
 var (
 	errInvalidLanguage = errors.New("invalid language")
 	errMissingProvider = errors.New("provider cannot be empty")
-	errMissingAPIKey   = errors.New("api_key cannot be empty")
 )
 
 // Validate runs domain-specific validation across all configuration scopes.
@@ -51,8 +50,12 @@ func (a AIConfig) Validate() error {
 	if strings.TrimSpace(a.Provider) == "" {
 		return errMissingProvider
 	}
-	if strings.TrimSpace(a.APIKey) == "" {
-		return errMissingAPIKey
+	// Whether api_key is required depends on the provider and auth mode,
+	// which pkg/provider checks when it builds the client.
+	switch a.Auth {
+	case "", "api_key", "subscription":
+	default:
+		return fmt.Errorf("auth must be api_key or subscription, got %q", a.Auth)
 	}
 	if a.MaxTokens <= 0 {
 		return fmt.Errorf("max_tokens must be > 0")

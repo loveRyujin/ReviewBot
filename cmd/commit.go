@@ -6,7 +6,6 @@ import (
 
 	"github.com/erikgeiser/promptkit/confirmation"
 	"github.com/fatih/color"
-	"github.com/loveRyujin/ReviewBot/ai"
 	"github.com/loveRyujin/ReviewBot/git"
 	"github.com/loveRyujin/ReviewBot/prompt"
 	"github.com/spf13/cobra"
@@ -70,12 +69,12 @@ var commitCmd = &cobra.Command{
 			return fmt.Errorf("git diff input size (%d bytes) exceeds limit (%d). adjust --max_input_size or split changes", len(diff), maxInputSize)
 		}
 
-		currentModel := globalConfig.AI.Model
-		provider := ai.Provider(globalConfig.AI.Provider)
-		client, err := GetModelClient(cmd.Context(), provider)
+		client, err := newModelClient(cmd.Context())
 		if err != nil {
 			return err
 		}
+		// Read after building the client, which may pick the plan's model.
+		currentModel := globalConfig.AI.Model
 		// get file diff summary prompt for commit message
 		instruction, err := prompt.GetPromptTmpl(prompt.CommitFileDiffTmpl, map[string]any{prompt.FileDiff: diff})
 		if err != nil {
