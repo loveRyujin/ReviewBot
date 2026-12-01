@@ -82,7 +82,7 @@ func (c *Client) request(ctx context.Context, text string, stream bool) (*http.R
 		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 8192))
 		if err != nil {
 			return nil, fmt.Errorf("anthropic HTTP %s: %w", resp.Status, err)
@@ -118,7 +118,7 @@ func (c *Client) ChatCompletion(ctx context.Context, text string) (*ai.Response,
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var msg struct {
 		Content []block `json:"content"`
 		Usage   usage   `json:"usage"`

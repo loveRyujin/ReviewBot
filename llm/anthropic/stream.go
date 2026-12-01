@@ -17,7 +17,7 @@ func (c *Client) StreamChatCompletion(ctx context.Context, text string, handler 
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	color.Yellow("================Review Summary====================\n\n")
 	tokens, err := readStream(ctx, resp.Body, handler)
 	if err != nil {

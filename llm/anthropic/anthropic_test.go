@@ -48,7 +48,7 @@ func checkRequest(t *testing.T, r *http.Request, stream bool) {
 func TestChatCompletion(t *testing.T) {
 	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		checkRequest(t, r, false)
-		io.WriteString(w, `{"content":[{"type":"text","text":"first"},{"type":"thinking","thinking":"hidden"},
+		_, _ = io.WriteString(w, `{"content":[{"type":"text","text":"first"},{"type":"thinking","thinking":"hidden"},
 			{"type":"text","text":" second"}],"usage":{"input_tokens":6,"output_tokens":8,
 			"cache_read_input_tokens":3,"cache_creation_input_tokens":1}}`)
 	})
@@ -76,7 +76,7 @@ func TestRequestErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(tc.status)
-				io.WriteString(w, tc.body)
+				_, _ = io.WriteString(w, tc.body)
 			})
 			resp, err := client.ChatCompletion(t.Context(), "review me")
 			assert.Nil(t, resp)
@@ -94,7 +94,7 @@ func TestStreamCompletion(t *testing.T) {
 		checkRequest(t, r, true)
 		assert.Equal(t, "text/event-stream", r.Header.Get("Accept"))
 		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, ": keepalive\r\n\r\n")
+		_, _ = io.WriteString(w, ": keepalive\r\n\r\n")
 		for _, data := range []string{
 			`{"type":"ping"}`,
 			`{"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":1}}}`,
@@ -105,7 +105,7 @@ func TestStreamCompletion(t *testing.T) {
 			`{"type":"message_delta","usage":{"output_tokens":4}}`,
 			`{"type":"message_stop"}`,
 		} {
-			io.WriteString(w, "data: "+data+"\r\n\r\n")
+			_, _ = io.WriteString(w, "data: "+data+"\r\n\r\n")
 			w.(http.Flusher).Flush()
 		}
 		<-r.Context().Done()
@@ -150,7 +150,7 @@ func TestStreamErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
-				io.WriteString(w, "data: "+tc.event+"\n\n")
+				_, _ = io.WriteString(w, "data: "+tc.event+"\n\n")
 			})
 			err := client.StreamChatCompletion(t.Context(), "review me", func(string) error { return handlerErr })
 			assert.ErrorContains(t, err, tc.want)
@@ -167,7 +167,7 @@ func TestCancellation(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
-				io.Copy(io.Discard, r.Body)
+				_, _ = io.Copy(io.Discard, r.Body)
 				w.(http.Flusher).Flush()
 				cancel()
 				<-r.Context().Done()

@@ -124,11 +124,11 @@ func TestCLIRuntimeSettings(t *testing.T) {
 				t.Error("configured diff file missing from review prompt")
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
-			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"stream 90% done\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"total_tokens\":3}}\n\ndata: [DONE]\n\n")
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"stream 90% done\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"total_tokens\":3}}\n\ndata: [DONE]\n\n")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"fixture response"}}]}`)
+		_, _ = fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"fixture response"}}]}`)
 	}))
 	defer server.Close()
 	dir := t.TempDir()
@@ -156,6 +156,11 @@ func TestCLIRuntimeSettings(t *testing.T) {
 	before := git("rev-parse", "HEAD")
 	git("add", "patch.txt")
 	runCLI(t, dir, "n\r", "-c", path, "commit")
+	require.Equal(t, before, git("rev-parse", "HEAD"))
+	// No answer at all (stdin empty, not a terminal) must not confirm.
+	out, ok := runCLIResult(t, dir, "-c", path, "commit")
+	require.False(t, ok, out)
+	require.Contains(t, out, "--preview=false")
 	require.Equal(t, before, git("rev-parse", "HEAD"))
 	runCLI(t, dir, "", "-c", path, "commit", "--preview=false")
 	require.NotEqual(t, before, git("rev-parse", "HEAD"))

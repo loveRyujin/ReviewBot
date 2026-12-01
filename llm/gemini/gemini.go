@@ -119,7 +119,7 @@ func (c *Client) StreamChatCompletion(ctx context.Context, text string, handler 
 		return err
 	}
 	if !wroteText && blockReason != "" {
-		return fmt.Errorf("Gemini blocked the response: %s", blockReason)
+		return fmt.Errorf("response blocked by Gemini: %s", blockReason)
 	}
 	color.Magenta(tokenUsage.String())
 
