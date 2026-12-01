@@ -55,7 +55,7 @@ func TestNewErrors(t *testing.T) {
 		{
 			name:    "unsupported provider",
 			cfg:     cfgFor("unsupported", "", "k"),
-			wantMsg: []string{`unsupported LLM provider "unsupported"`, "anthropic, deepseek, gemini, openai"},
+			wantMsg: []string{`unsupported LLM provider "unsupported"`, "anthropic, cursor, deepseek, gemini, openai"},
 		},
 		{
 			name:     "missing key, subscription available",
@@ -74,6 +74,11 @@ func TestNewErrors(t *testing.T) {
 			name:    "auth the provider lacks",
 			cfg:     cfgFor("gemini", "subscription", "k"),
 			wantMsg: []string{`provider "gemini" does not support auth "subscription" (supported: api_key)`},
+		},
+		{
+			name:     "cursor with an api key but none set",
+			cfg:      cfgFor("cursor", "api_key", ""),
+			wantKind: ai.ErrAuthRequired,
 		},
 	}
 	for _, tt := range tests {
@@ -100,6 +105,8 @@ func TestResolveAuth(t *testing.T) {
 		{"openai", "", APIKey},
 		{"openai", "subscription", Subscription},
 		{"anthropic", "", APIKey},
+		{"cursor", "", Subscription},
+		{"cursor", "api_key", APIKey},
 	}
 	for _, tt := range tests {
 		got, err := ResolveAuth(cfgFor(tt.provider, tt.auth, ""))
@@ -107,6 +114,7 @@ func TestResolveAuth(t *testing.T) {
 		assert.Equal(t, tt.want, got, "%s/%q", tt.provider, tt.auth)
 	}
 	assert.Equal(t, []Auth{APIKey, Subscription}, Auths("openai"))
+	assert.Equal(t, []Auth{Subscription, APIKey}, Auths("cursor"))
 	assert.Nil(t, Auths("nope"))
 }
 
@@ -213,14 +221,28 @@ func TestOpenAIPlan(t *testing.T) {
 	}
 }
 
-func TestNoNoticeForAPIKeys(t *testing.T) {
-	assert.Empty(t, Notice(cfgFor("openai", "", "k")))
-}
-
 func TestOpenAIPlanNotSignedIn(t *testing.T) {
 	isolate(t)
 	fakePlanAPI(t)
 	_, err := New(t.Context(), cfgFor("openai", "subscription", ""))
 	assert.Equal(t, ai.ErrAuthRequired, ai.KindOf(err))
 	assert.Contains(t, err.Error(), "reviewbot auth login openai")
+}
+
+func TestCursor(t *testing.T) {
+	isolate(t)
+	cfg := cfgFor("cursor", "", "")
+	cfg.AI.CLIPath = os.Args[0] // any executable will do; nothing is run here
+	client, err := New(t.Context(), cfg)
+	require.NoError(t, err)
+	assert.NotNil(t, client)
+	assert.Equal(t, "Using Cursor via cursor-agent · account default", Notice(cfg))
+	cfg.AI.Model = "composer-2.5"
+	assert.Equal(t, "Using Cursor via cursor-agent · composer-2.5", Notice(cfg))
+
+	cfg.AI.CLIPath = filepath.Join(t.TempDir(), "missing")
+	_, err = New(t.Context(), cfg)
+	assert.Equal(t, ai.ErrNotInstalled, ai.KindOf(err))
+
+	assert.Empty(t, Notice(cfgFor("openai", "", "k")))
 }

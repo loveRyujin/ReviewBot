@@ -6,10 +6,12 @@ package provider
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/loveRyujin/ReviewBot/ai"
+	"github.com/loveRyujin/ReviewBot/llm/cursor"
 	"github.com/loveRyujin/ReviewBot/llm/openai"
 	"github.com/loveRyujin/ReviewBot/pkg/auth/chatgpt"
 	"github.com/loveRyujin/ReviewBot/pkg/config"
@@ -21,7 +23,8 @@ type Auth string
 const (
 	// APIKey uses ai.api_key.
 	APIKey Auth = "api_key"
-	// Subscription uses the user's plan: a ChatGPT sign-in for openai.
+	// Subscription uses the user's plan: a ChatGPT sign-in for openai, the
+	// cursor-agent sign-in for cursor.
 	Subscription Auth = "subscription"
 )
 
@@ -65,6 +68,13 @@ var registry = map[string]spec{
 		methods: map[Auth]method{APIKey: {needsKey: true, build: func(_ context.Context, cfg *config.Config, _ Auth) (ai.TextGenerator, error) {
 			return cfg.AnthropicConfig().New(cfg.ProxyConfig())
 		}}},
+	},
+	ai.Cursor.String(): {
+		defaultAuth: Subscription,
+		methods: map[Auth]method{
+			Subscription: {build: cursorClient},
+			APIKey:       {needsKey: true, build: cursorClient},
+		},
 	},
 }
 
@@ -151,6 +161,12 @@ func Notice(cfg *config.Config) string {
 	switch {
 	case cfg.AI.Provider == ai.OpenAI.String() && auth == Subscription:
 		return fmt.Sprintf("Using ChatGPT plan · %s · Manage usage: %s", cfg.AI.Model, chatgpt.UsageURL)
+	case cfg.AI.Provider == ai.Cursor.String():
+		model := chosenModel(cfg)
+		if model == "" {
+			model = "account default"
+		}
+		return fmt.Sprintf("Using Cursor via cursor-agent · %s", model)
 	}
 	return ""
 }
@@ -204,4 +220,20 @@ func openAIWithPlan(ctx context.Context, cfg *config.Config, _ Auth) (ai.TextGen
 		cfg.AI.Model = client.Model()
 	}
 	return client, nil
+}
+
+func cursorClient(_ context.Context, cfg *config.Config, auth Auth) (ai.TextGenerator, error) {
+	cache, err := config.CacheDir()
+	if err != nil {
+		return nil, err
+	}
+	c := &cursor.Config{
+		CLIPath: cfg.AI.CLIPath,
+		Model:   chosenModel(cfg),
+		WorkDir: filepath.Join(cache, "cursor-workdir"),
+	}
+	if auth == APIKey {
+		c.APIKey = cfg.AI.APIKey
+	}
+	return c.New()
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/fatih/color"
 	"github.com/loveRyujin/ReviewBot/ai"
+	"github.com/loveRyujin/ReviewBot/llm/cursor"
 	"github.com/loveRyujin/ReviewBot/pkg/auth/chatgpt"
 	"github.com/loveRyujin/ReviewBot/pkg/config"
 	"github.com/loveRyujin/ReviewBot/pkg/provider"
@@ -17,7 +18,7 @@ import (
 var authLoginPort int
 
 // subscriptionProviders are the providers `auth` manages a sign-in for.
-var subscriptionProviders = []string{ai.OpenAI.String()}
+var subscriptionProviders = []string{ai.OpenAI.String(), ai.Cursor.String()}
 
 func init() {
 	authLoginCmd.Flags().IntVar(&authLoginPort, "port", 0, fmt.Sprintf("loopback port for the ChatGPT sign-in redirect (default %d, or any free port); set it when forwarding the port over SSH", chatgpt.DefaultPort))
@@ -27,7 +28,7 @@ func init() {
 
 var authCmd = &cobra.Command{
 	Use:   "auth",
-	Short: "Sign in to use a subscription (ChatGPT plan) instead of an API key",
+	Short: "Sign in to use a subscription (ChatGPT plan, Cursor) instead of an API key",
 }
 
 func subscriptionArgs() cobra.PositionalArgs {
@@ -35,7 +36,7 @@ func subscriptionArgs() cobra.PositionalArgs {
 }
 
 var authLoginCmd = &cobra.Command{
-	Use:       "login <openai>",
+	Use:       "login <openai|cursor>",
 	Short:     "Sign in to a subscription",
 	Args:      subscriptionArgs(),
 	ValidArgs: subscriptionProviders,
@@ -45,6 +46,17 @@ var authLoginCmd = &cobra.Command{
 			return err
 		}
 		out := cmd.OutOrStdout()
+		if args[0] == ai.Cursor.String() {
+			bin, err := cursor.Find(cfg.AI.CLIPath)
+			if err != nil {
+				return err
+			}
+			if err := cursor.Login(cmd.Context(), bin, cmd.InOrStdin(), out, cmd.ErrOrStderr()); err != nil {
+				return fmt.Errorf("cursor-agent login: %w", err)
+			}
+			printUseHint(out, cfg, ai.Cursor.String())
+			return nil
+		}
 
 		client, err := provider.ChatGPTAuth(cfg)
 		if err != nil {
@@ -81,7 +93,7 @@ func printUseHint(out io.Writer, cfg *config.Config, name string) {
 }
 
 var authStatusCmd = &cobra.Command{
-	Use:       "status <openai>",
+	Use:       "status <openai|cursor>",
 	Short:     "Show the subscription sign-in and the models it offers",
 	Args:      subscriptionArgs(),
 	ValidArgs: subscriptionProviders,
@@ -91,6 +103,20 @@ var authStatusCmd = &cobra.Command{
 			return err
 		}
 		out := cmd.OutOrStdout()
+		if args[0] == ai.Cursor.String() {
+			bin, err := cursor.Find(cfg.AI.CLIPath)
+			if err != nil {
+				return err
+			}
+			status, err := cursor.Run(cmd.Context(), bin, "status")
+			sayln(out, status)
+			if err != nil {
+				return err
+			}
+			models, err := cursor.Run(cmd.Context(), bin, "models")
+			sayln(out, models)
+			return err
+		}
 
 		client, err := provider.ChatGPTAuth(cfg)
 		if err != nil {
@@ -133,12 +159,17 @@ var authStatusCmd = &cobra.Command{
 }
 
 var authLogoutCmd = &cobra.Command{
-	Use:       "logout <openai>",
+	Use:       "logout <openai|cursor>",
 	Short:     "Sign out of a subscription",
 	Args:      subscriptionArgs(),
 	ValidArgs: subscriptionProviders,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		out := cmd.OutOrStdout()
+		if args[0] == ai.Cursor.String() {
+			// The sign-in belongs to the Cursor CLI, which other tools use too.
+			sayln(out, "ReviewBot uses the Cursor CLI's own sign-in and does not sign you out of it. Run `cursor-agent logout` to sign out of Cursor.")
+			return nil
+		}
 		cfg, err := loadAuthConfig()
 		if err != nil {
 			return err

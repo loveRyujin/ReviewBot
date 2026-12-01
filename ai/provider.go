@@ -7,6 +7,7 @@ const (
 	Anthropic Provider = "anthropic"
 	DeepSeek  Provider = "deepseek"
 	Gemini    Provider = "gemini"
+	Cursor    Provider = "cursor"
 )
 
 func (p Provider) String() string {
