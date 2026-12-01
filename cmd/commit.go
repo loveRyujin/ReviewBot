@@ -1,10 +1,10 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"html"
 
-	"github.com/erikgeiser/promptkit/confirmation"
 	"github.com/fatih/color"
 	"github.com/loveRyujin/ReviewBot/git"
 	"github.com/loveRyujin/ReviewBot/prompt"
@@ -39,7 +39,10 @@ var commitCmd = &cobra.Command{
 		if autoStage {
 			// Allow staging all changes before generating the commit message.
 			color.Red("⚠️ Running 'git add .' will stage all modifications in the repository.")
-			proceed, err := confirmation.New("Continue with auto staging all changes?", confirmation.No).RunPrompt()
+			proceed, err := confirm("Continue with auto staging all changes?", false)
+			if errors.Is(err, errNoAnswer) {
+				return fmt.Errorf("auto staging needs confirmation: %w", err)
+			}
 			if err != nil {
 				return err
 			}
@@ -147,7 +150,10 @@ var commitCmd = &cobra.Command{
 		color.Yellow("==================================================")
 
 		if globalConfig.Runtime.Commit.Preview {
-			ready, err := confirmation.New("\nWhether to commit this preview message?", confirmation.Yes).RunPrompt()
+			ready, err := confirm("\nWhether to commit this preview message?", true)
+			if errors.Is(err, errNoAnswer) {
+				return fmt.Errorf("the preview needs confirmation (%w); pass --preview=false to commit without one", err)
+			}
 			if err != nil {
 				return err
 			}

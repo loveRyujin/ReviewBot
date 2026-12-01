@@ -157,6 +157,11 @@ func TestCLIRuntimeSettings(t *testing.T) {
 	git("add", "patch.txt")
 	runCLI(t, dir, "n\r", "-c", path, "commit")
 	require.Equal(t, before, git("rev-parse", "HEAD"))
+	// No answer at all (stdin empty, not a terminal) must not confirm.
+	out, ok := runCLIResult(t, dir, "-c", path, "commit")
+	require.False(t, ok, out)
+	require.Contains(t, out, "--preview=false")
+	require.Equal(t, before, git("rev-parse", "HEAD"))
 	runCLI(t, dir, "", "-c", path, "commit", "--preview=false")
 	require.NotEqual(t, before, git("rev-parse", "HEAD"))
 }
