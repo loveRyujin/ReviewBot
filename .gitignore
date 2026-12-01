@@ -66,5 +66,5 @@ temp/
 # VHS
 reviewbot.tape
 
-# Local config overrides
-config/
+# Local config overrides (repository root only; pkg/config is source)
+/config/
