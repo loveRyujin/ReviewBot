@@ -40,7 +40,7 @@ var configSetCmd = &cobra.Command{
 			return err
 		}
 
-		color.New(color.FgGreen).Fprintf(cmd.OutOrStdout(), "set config value successfully, you can see the config file: %s\n", path)
+		_, _ = color.New(color.FgGreen).Fprintf(cmd.OutOrStdout(), "set config value successfully, you can see the config file: %s\n", path)
 
 		return nil
 	},
