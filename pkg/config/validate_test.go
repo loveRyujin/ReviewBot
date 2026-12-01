@@ -61,10 +61,14 @@ func TestLoadAuthSettings(t *testing.T) {
 }
 
 func TestDirs(t *testing.T) {
+	// Separate roots, as on a real system: on Linux both dirs would
+	// otherwise resolve to the same <dir>/reviewbot.
 	dir := t.TempDir()
-	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "APPDATA", "LOCALAPPDATA"} {
-		t.Setenv(key, dir)
-	}
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
+	t.Setenv("APPDATA", filepath.Join(dir, "roaming"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(dir, "local"))
 	configDir, err := DefaultDir()
 	require.NoError(t, err)
 	assert.Equal(t, "reviewbot", filepath.Base(configDir))
