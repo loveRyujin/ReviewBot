@@ -2,18 +2,31 @@ package provider
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/loveRyujin/ReviewBot/ai"
+	"github.com/loveRyujin/ReviewBot/pkg/auth/chatgpt"
 	"github.com/loveRyujin/ReviewBot/pkg/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// isolate points the user config and cache dirs at a temp dir.
+func isolate(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "APPDATA", "LOCALAPPDATA"} {
+		t.Setenv(key, dir)
+	}
+	return dir
+}
 
 func cfgFor(provider, auth, key string) *config.Config {
 	cfg := config.NewDefault()
@@ -45,13 +58,13 @@ func TestNewErrors(t *testing.T) {
 			wantMsg: []string{`unsupported LLM provider "unsupported"`, "anthropic, deepseek, gemini, openai"},
 		},
 		{
-			name:     "missing key",
+			name:     "missing key, subscription available",
 			cfg:      cfgFor("openai", "", ""),
 			wantKind: ai.ErrAuthRequired,
-			wantMsg:  []string{"ai.api_key is required for provider openai", "REVIEWBOT_AI_API_KEY"},
+			wantMsg:  []string{"ai.api_key is required for provider openai", "set ai.auth to subscription"},
 		},
 		{
-			name:     "blank key",
+			name:     "missing key, no subscription",
 			cfg:      cfgFor("deepseek", "api_key", " "),
 			wantKind: ai.ErrAuthRequired,
 			wantMsg:  []string{"ai.api_key is required for provider deepseek"},
@@ -85,7 +98,7 @@ func TestResolveAuth(t *testing.T) {
 		want           Auth
 	}{
 		{"openai", "", APIKey},
-		{"openai", "api_key", APIKey},
+		{"openai", "subscription", Subscription},
 		{"anthropic", "", APIKey},
 	}
 	for _, tt := range tests {
@@ -93,9 +106,8 @@ func TestResolveAuth(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, tt.want, got, "%s/%q", tt.provider, tt.auth)
 	}
-	assert.Equal(t, []Auth{APIKey}, Auths("openai"))
+	assert.Equal(t, []Auth{APIKey, Subscription}, Auths("openai"))
 	assert.Nil(t, Auths("nope"))
-	assert.Empty(t, Notice(cfgFor("openai", "", "k")))
 }
 
 func TestAnthropicFromConfig(t *testing.T) {
@@ -130,4 +142,85 @@ func TestAnthropicFromConfig(t *testing.T) {
 	client, err = New(t.Context(), cfg)
 	require.ErrorContains(t, err, "invalid proxy URL")
 	assert.Nil(t, client)
+}
+
+// fakePlanAPI answers /models and /responses for a saved ChatGPT sign-in.
+func fakePlanAPI(t *testing.T) (*httptest.Server, *[]string) {
+	t.Helper()
+	var models []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "Bearer plan-access", r.Header.Get("Authorization"))
+		switch r.URL.Path {
+		case "/models":
+			_, _ = io.WriteString(w, `{"models":[{"slug":"gpt-plan-default","visibility":"list"},{"slug":"gpt-plan-other","visibility":"list"}]}`)
+		case "/responses":
+			var body struct{ Model string }
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			models = append(models, body.Model)
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = fmt.Fprint(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"plan review\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{}}\n\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	previous := planBaseURL
+	planBaseURL = server.URL
+	t.Cleanup(func() { planBaseURL = previous })
+	return server, &models
+}
+
+func signIn(t *testing.T) {
+	t.Helper()
+	dir, err := config.DefaultDir()
+	require.NoError(t, err)
+	require.NoError(t, chatgpt.Store{Path: chatgpt.DefaultPath(dir)}.Save(&chatgpt.Record{
+		ClientID: "oaiapp_test", Email: "user@example.com",
+		AccessToken: "plan-access", RefreshToken: "plan-refresh",
+		ExpiresAt: time.Now().Add(time.Hour), Scopes: []string{"chatgpt.tokens.use.direct"},
+	}))
+}
+
+func TestOpenAIPlan(t *testing.T) {
+	tests := []struct {
+		name      string
+		model     string
+		wantModel string
+	}{
+		{name: "built-in default model asks the plan", model: config.DefaultModel, wantModel: "gpt-plan-default"},
+		{name: "no model asks the plan", model: "", wantModel: "gpt-plan-default"},
+		{name: "chosen model is kept", model: "gpt-plan-other", wantModel: "gpt-plan-other"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			isolate(t)
+			_, sent := fakePlanAPI(t)
+			signIn(t)
+			cfg := cfgFor("openai", "subscription", "")
+			cfg.AI.Model = tt.model
+			cfg.AI.BaseURL = "http://127.0.0.1:1/not-for-plan-tokens"
+
+			client, err := New(t.Context(), cfg)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantModel, cfg.AI.Model)
+			assert.Equal(t, "Using ChatGPT plan · "+tt.wantModel+" · Manage usage: https://chatgpt.com/settings/usage", Notice(cfg))
+
+			resp, err := client.ChatCompletion(t.Context(), "diff")
+			require.NoError(t, err)
+			assert.Equal(t, "plan review", resp.Text)
+			assert.Equal(t, []string{tt.wantModel}, *sent, "ai.base_url is ignored for plan tokens")
+		})
+	}
+}
+
+func TestNoNoticeForAPIKeys(t *testing.T) {
+	assert.Empty(t, Notice(cfgFor("openai", "", "k")))
+}
+
+func TestOpenAIPlanNotSignedIn(t *testing.T) {
+	isolate(t)
+	fakePlanAPI(t)
+	_, err := New(t.Context(), cfgFor("openai", "subscription", ""))
+	assert.Equal(t, ai.ErrAuthRequired, ai.KindOf(err))
+	assert.Contains(t, err.Error(), "reviewbot auth login openai")
 }

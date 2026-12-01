@@ -34,7 +34,13 @@ func TestCLIProviderErrors(t *testing.T) {
 			name:    "API key provider without a key",
 			env:     map[string]string{"REVIEWBOT_AI_PROVIDER": "openai"},
 			args:    []string{"review", "--mode", "external", "diff"},
-			wantOut: []string{"ai.api_key is required for provider openai"},
+			wantOut: []string{"ai.api_key is required for provider openai", "set ai.auth to subscription"},
+		},
+		{
+			name:    "ChatGPT plan without a sign-in",
+			env:     map[string]string{"REVIEWBOT_AI_PROVIDER": "openai"},
+			args:    []string{"review", "--mode", "external", "--ai-auth", "subscription", "diff"},
+			wantOut: []string{"Not signed in to ChatGPT", "reviewbot auth login openai"},
 		},
 		{
 			name:    "unknown auth mode",

@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/loveRyujin/ReviewBot/ai"
+	"github.com/loveRyujin/ReviewBot/llm/openai"
+	"github.com/loveRyujin/ReviewBot/pkg/auth/chatgpt"
 	"github.com/loveRyujin/ReviewBot/pkg/config"
 )
 
@@ -19,7 +21,7 @@ type Auth string
 const (
 	// APIKey uses ai.api_key.
 	APIKey Auth = "api_key"
-	// Subscription uses the user's plan instead of a key.
+	// Subscription uses the user's plan: a ChatGPT sign-in for openai.
 	Subscription Auth = "subscription"
 )
 
@@ -35,11 +37,15 @@ type spec struct {
 	methods     map[Auth]method
 }
 
+// planBaseURL is where ChatGPT plan requests go; tests replace it.
+var planBaseURL = openai.PlanAPI
+
 var registry = map[string]spec{
 	ai.OpenAI.String(): {
 		defaultAuth: APIKey,
 		methods: map[Auth]method{
-			APIKey: {needsKey: true, build: openAIWithKey},
+			APIKey:       {needsKey: true, build: openAIWithKey},
+			Subscription: {build: openAIWithPlan},
 		},
 	},
 	ai.DeepSeek.String(): {
@@ -112,7 +118,9 @@ func joinAuths(auths []Auth) string {
 	return strings.Join(s, ", ")
 }
 
-// New builds the client for the configured provider and auth mode.
+// New builds the client for the configured provider and auth mode. For a
+// ChatGPT plan without a chosen model it asks the plan for its default and
+// records it in cfg.AI.Model.
 func New(ctx context.Context, cfg *config.Config) (ai.TextGenerator, error) {
 	auth, err := ResolveAuth(cfg)
 	if err != nil {
@@ -133,11 +141,67 @@ func New(ctx context.Context, cfg *config.Config) (ai.TextGenerator, error) {
 	return m.build(ctx, cfg, auth)
 }
 
-// Notice is the line to show before requests, or "" for none.
+// Notice is the line to show before requests, or "" for none. ChatGPT plan
+// usage must say so, with a way to manage it.
 func Notice(cfg *config.Config) string {
+	auth, err := ResolveAuth(cfg)
+	if err != nil {
+		return ""
+	}
+	switch {
+	case cfg.AI.Provider == ai.OpenAI.String() && auth == Subscription:
+		return fmt.Sprintf("Using ChatGPT plan · %s · Manage usage: %s", cfg.AI.Model, chatgpt.UsageURL)
+	}
 	return ""
+}
+
+// chosenModel is ai.model unless it is the built-in default, which belongs
+// to OpenAI's API and means "not chosen" for a subscription.
+func chosenModel(cfg *config.Config) string {
+	if cfg.AI.Model == config.DefaultModel {
+		return ""
+	}
+	return cfg.AI.Model
 }
 
 func openAIWithKey(_ context.Context, cfg *config.Config, _ Auth) (ai.TextGenerator, error) {
 	return cfg.OpenAIConfig().New(cfg.ProxyConfig())
+}
+
+// ChatGPTAuth is the sign-in kept in ReviewBot's config dir, using the
+// configured proxy.
+func ChatGPTAuth(cfg *config.Config) (*chatgpt.Client, error) {
+	dir, err := config.DefaultDir()
+	if err != nil {
+		return nil, err
+	}
+	httpClient, err := cfg.ProxyConfig().New()
+	if err != nil {
+		return nil, err
+	}
+	return chatgpt.New(chatgpt.DefaultPath(dir), httpClient), nil
+}
+
+// PlanClient is a ChatGPT plan client for the configured model. ai.base_url
+// is ignored: plan tokens only ever go to OpenAI.
+func PlanClient(cfg *config.Config) (*openai.PlanClient, error) {
+	auth, err := ChatGPTAuth(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return (&openai.PlanConfig{BaseURL: planBaseURL, Model: chosenModel(cfg), Token: auth.Token}).New(cfg.ProxyConfig())
+}
+
+func openAIWithPlan(ctx context.Context, cfg *config.Config, _ Auth) (ai.TextGenerator, error) {
+	client, err := PlanClient(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if client.Model() == "" {
+		if err := client.UseDefaultModel(ctx); err != nil {
+			return nil, err
+		}
+		cfg.AI.Model = client.Model()
+	}
+	return client, nil
 }
