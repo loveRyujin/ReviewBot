@@ -82,7 +82,7 @@ func getDiffContent(args []string) (string, error) {
 	case ModeExternal:
 		if len(args) != 0 { // get git diff content from arguments
 			if len(args[0]) >= globalConfig.Git.MaxInputSize {
-				return "", errors.New("git diff input size exceeds limit")
+				return "", errInputTooLarge
 			}
 			gitDiffContent = args[0]
 		} else if globalConfig.Git.DiffFile != "" { // get git diff content from file
@@ -232,10 +232,10 @@ func processFileInput(filepath string) (string, error) {
 		return "", err
 	}
 	if !allowed {
-		return "", errors.New("git diff input size exceeds limit")
+		return "", errInputTooLarge
 	}
 
-	diff, err := processInput(file)
+	diff, err := readDiffInput(file, globalConfig.Git.MaxInputSize)
 	if err != nil {
 		return "", err
 	}
@@ -249,15 +249,17 @@ func processStdinInput() (string, error) {
 		return "", nil
 	}
 
+	// A redirected file can be rejected by size up front; a pipe reports
+	// size 0, so readDiffInput enforces the limit while reading.
 	allowed, err := checkFileSize(os.Stdin)
 	if err != nil {
 		return "", err
 	}
 	if !allowed {
-		return "", errors.New("git diff input size exceeds limit")
+		return "", errInputTooLarge
 	}
 
-	diff, err := processInput(os.Stdin)
+	diff, err := readDiffInput(os.Stdin, globalConfig.Git.MaxInputSize)
 	if err != nil {
 		return "", err
 	}
@@ -275,9 +277,21 @@ func hasStdinInput() bool {
 	return (fi.Mode() & os.ModeCharDevice) == 0
 }
 
-func processInput(r io.Reader) (string, error) {
-	diffContent, err := io.ReadAll(r)
-	return string(diffContent), err
+// errInputTooLarge reports diff input at or over git.max_input_size.
+var errInputTooLarge = errors.New("git diff input size exceeds limit")
+
+// readDiffInput reads diff content, failing once it reaches limit bytes.
+// It never reads more than limit bytes, so a pipe, whose size is not known
+// up front, cannot make it buffer unbounded input.
+func readDiffInput(r io.Reader, limit int) (string, error) {
+	diffContent, err := io.ReadAll(io.LimitReader(r, int64(limit)))
+	if err != nil {
+		return "", err
+	}
+	if len(diffContent) >= limit {
+		return "", errInputTooLarge
+	}
+	return string(diffContent), nil
 }
 
 // checkFileSize checks if the file size is valid(less than 20MB).
