@@ -110,6 +110,7 @@ func TestNewWithBadProxy(t *testing.T) {
 		for _, p := range proxies {
 			t.Run(name+"/"+p.name, func(t *testing.T) {
 				cfg := cfgFor(name, "", "test-key")
+				cfg.AI.Model = "test-model" // gemini and anthropic need one
 				p.set(cfg)
 				var err error
 				require.NotPanics(t, func() { _, err = New(t.Context(), cfg) })
