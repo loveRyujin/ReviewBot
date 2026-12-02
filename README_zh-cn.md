@@ -119,6 +119,10 @@ reviewbot --config reviewbot.yaml review --stream
 
 默认端点为 `https://api.anthropic.com/v1/messages`。使用兼容 Messages API 的网关时，将 `ai.base_url` 设置为网关基础地址，末尾可带 `/v1`。客户端复用现有的 `proxy` 配置，并使用模型默认的采样参数，以兼容不同 Claude 模型。[Anthropic Messages API 文档](https://platform.claude.com/docs/en/build-with-claude/working-with-messages)
 
+### DeepSeek
+
+使用 `provider: deepseek` 时，若未设置 `ai.base_url` 或 `ai.model`，请求默认发往 `https://api.deepseek.com` 并使用 `deepseek-chat` 模型。内置默认模型 `gpt-3.5-turbo` 视为未设置。
+
 ### 使用订阅代替 API 密钥
 
 `ai.auth` 决定以何种方式访问 provider：`api_key`（使用 `ai.api_key`）或 `subscription`（订阅）。留空时使用该 provider 的默认方式，现有的 API 密钥配置无需任何修改。也可用 `--ai-auth` 或 `REVIEWBOT_AI_AUTH` 临时指定。

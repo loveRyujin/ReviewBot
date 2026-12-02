@@ -31,12 +31,22 @@ func (c *Config) OpenAIConfig() *openai.Config {
 	}
 }
 
-// DeepSeekConfig mirrors the OpenAI configuration for DeepSeek.
+// DeepSeekConfig mirrors the OpenAI configuration for DeepSeek, defaulting
+// to DeepSeek's endpoint and model. The built-in DefaultModel is OpenAI's and
+// counts as unset.
 func (c *Config) DeepSeekConfig() *openai.Config {
+	baseURL := c.AI.BaseURL
+	if baseURL == "" {
+		baseURL = openai.DeepSeekAPI
+	}
+	model := c.AI.Model
+	if model == "" || model == DefaultModel {
+		model = openai.DeepSeekModel
+	}
 	return &openai.Config{
-		BaseURL:          c.AI.BaseURL,
+		BaseURL:          baseURL,
 		ApiKey:           c.AI.APIKey,
-		Model:            c.AI.Model,
+		Model:            model,
 		MaxTokens:        c.AI.MaxTokens,
 		Temperature:      c.AI.Temperature,
 		TopP:             c.AI.TopP,

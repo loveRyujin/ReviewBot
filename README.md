@@ -126,6 +126,10 @@ reviewbot --config reviewbot.yaml review --stream
 
 The default endpoint is `https://api.anthropic.com/v1/messages`. For a Messages-compatible gateway, set `ai.base_url` to its base URL (an optional trailing `/v1` is supported). The client uses the shared `proxy` settings. Sampling uses the model defaults for compatibility across Claude models. [Anthropic Messages API](https://platform.claude.com/docs/en/build-with-claude/working-with-messages)
 
+### DeepSeek
+
+With `provider: deepseek`, requests go to `https://api.deepseek.com` with the `deepseek-chat` model unless `ai.base_url` or `ai.model` is set. The built-in default model `gpt-3.5-turbo` counts as unset.
+
 ### Use a Subscription Instead of an API Key
 
 `ai.auth` chooses how a provider is accessed: `api_key` (`ai.api_key`) or `subscription`. Leave it empty to use the provider's default; existing API key configurations keep working unchanged. Set it per run with `--ai-auth` or `REVIEWBOT_AI_AUTH`.
