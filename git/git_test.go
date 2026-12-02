@@ -94,6 +94,57 @@ func TestCommandCommit(t *testing.T) {
 	}
 }
 
+// TestCommandDiffFilesAmend verifies amend mode diffs the last commit,
+// including when that commit is the repository's root commit.
+func TestCommandDiffFilesAmend(t *testing.T) {
+	tests := []struct {
+		name      string
+		commits   []string // one file per commit, named after the entry
+		wantIn    []string
+		wantNotIn []string
+	}{
+		{
+			name:    "root commit",
+			commits: []string{"first.txt"},
+			wantIn:  []string{"first.txt"},
+		},
+		{
+			name:      "later commit",
+			commits:   []string{"first.txt", "second.txt"},
+			wantIn:    []string{"second.txt"},
+			wantNotIn: []string{"first.txt"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupRepo(t)
+			for _, file := range tt.commits {
+				if err := os.WriteFile(file, []byte("content of "+file), 0o644); err != nil {
+					t.Fatalf("write %s: %v", file, err)
+				}
+				gitRun(t, "add", file)
+				gitRun(t, "commit", "--message=add "+file)
+			}
+
+			cmd := (&Config{DiffUnified: 3, IsAmend: true}).New()
+			diff, err := cmd.DiffFiles()
+			if err != nil {
+				t.Fatalf("DiffFiles: %v", err)
+			}
+			for _, want := range tt.wantIn {
+				if !strings.Contains(diff, want) {
+					t.Errorf("diff should include %s, got: %q", want, diff)
+				}
+			}
+			for _, unwanted := range tt.wantNotIn {
+				if strings.Contains(diff, unwanted) {
+					t.Errorf("diff should not include %s, got: %q", unwanted, diff)
+				}
+			}
+		})
+	}
+}
+
 func TestConfigNewClonesDefaultExcludeList(t *testing.T) {
 	first := (&Config{DiffUnified: 3, ExcludedList: []string{"custom-a"}}).New()
 	second := (&Config{DiffUnified: 3, ExcludedList: []string{"custom-b"}}).New()

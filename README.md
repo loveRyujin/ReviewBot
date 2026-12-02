@@ -253,6 +253,9 @@ reviewbot review --stream
 reviewbot review --output_lang=zh-cn
 reviewbot commit --output_lang=zh-cn
 ```
+
+For `commit`, only the title and summary are translated. The Conventional Commits prefix (for example `feat(cli):`) is never sent for translation and stays in English.
+
 ![review_translation](./images/review_spinner_translation.gif)
 
 ### Get Git Diff from External Sources

@@ -1,0 +1,80 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/loveRyujin/ReviewBot/ai"
+	"github.com/loveRyujin/ReviewBot/prompt"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// fakeTranslator answers every completion with a fixed reply and records
+// the prompts it was sent.
+type fakeTranslator struct {
+	reply   string
+	prompts []string
+}
+
+func (f *fakeTranslator) ChatCompletion(_ context.Context, text string) (*ai.Response, error) {
+	f.prompts = append(f.prompts, text)
+	return &ai.Response{Text: f.reply}, nil
+}
+
+func (f *fakeTranslator) StreamChatCompletion(context.Context, string, ai.ChunkHandler) error {
+	return errors.New("unexpected streaming call")
+}
+
+func TestComposeCommitMessage(t *testing.T) {
+	const (
+		prefix  = "feat(cli)"
+		title   = "Add login command"
+		summary = "- Add a login command\n- Store the token"
+	)
+	tests := []struct {
+		name      string
+		lang      string
+		reply     string
+		want      string
+		wantCalls int
+	}{
+		{
+			name:      "English is not translated",
+			lang:      prompt.DefaultLanguage,
+			want:      "feat(cli): Add login command\n\n- Add a login command\n- Store the token\n",
+			wantCalls: 0,
+		},
+		{
+			name:      "translation keeps the prefix",
+			lang:      "Simplified Chinese",
+			reply:     "添加登录命令\n\n- 添加登录命令\n- 保存令牌",
+			want:      "feat(cli): 添加登录命令\n\n- 添加登录命令\n- 保存令牌\n",
+			wantCalls: 1,
+		},
+		{
+			name:      "translation that drops the blank line",
+			lang:      "Japanese",
+			reply:     "  ログインコマンドを追加\n- ログインコマンドを追加\n- トークンを保存\n",
+			want:      "feat(cli): ログインコマンドを追加\n\n- ログインコマンドを追加\n- トークンを保存\n",
+			wantCalls: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeTranslator{reply: tt.reply}
+
+			got, err := composeCommitMessage(t.Context(), client, prefix, title, summary, tt.lang)
+			require.NoError(t, err)
+
+			assert.Equal(t, tt.want, got)
+			require.Len(t, client.prompts, tt.wantCalls)
+			for _, sent := range client.prompts {
+				assert.NotContains(t, sent, prefix, "the prefix must not be sent for translation")
+				assert.Contains(t, sent, title)
+				assert.Contains(t, sent, summary)
+			}
+		})
+	}
+}

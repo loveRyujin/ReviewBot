@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/fatih/color"
+	"github.com/loveRyujin/ReviewBot/ai"
 	"github.com/loveRyujin/ReviewBot/git"
 	"github.com/loveRyujin/ReviewBot/prompt"
 	"github.com/spf13/cobra"
@@ -121,25 +124,9 @@ var commitCmd = &cobra.Command{
 		title := resp.Text
 		color.Magenta(resp.TokenUsage.String())
 
-		// generate commit message
-		commitMsg, err := git.GetCommitMessageTmpl(map[string]any{
-			git.CommitMessagePrefix:  prefix,
-			git.CommitMessageTitle:   title,
-			git.CommitMessageSummary: summary,
-		})
+		commitOutput, err := composeCommitMessage(cmd.Context(), client, prefix, title, summary, prompt.GetLanguage(globalConfig.Git.Lang))
 		if err != nil {
 			return err
-		}
-
-		lang := prompt.GetLanguage(globalConfig.Git.Lang)
-		commitOutput := commitMsg
-
-		if lang != prompt.DefaultLanguage {
-			translated, err := translateContent(cmd.Context(), client, commitMsg, lang)
-			if err != nil {
-				return err
-			}
-			commitOutput = translated
 		}
 
 		// Output commit message from AI
@@ -168,4 +155,40 @@ var commitCmd = &cobra.Command{
 
 		return nil
 	},
+}
+
+// composeCommitMessage assembles the commit message from its parts. When
+// lang is not English, the title and summary are translated first, so the
+// Conventional Commits prefix never reaches the model and stays as is.
+func composeCommitMessage(ctx context.Context, client ai.TextGenerator, prefix, title, summary, lang string) (string, error) {
+	if lang != prompt.DefaultLanguage {
+		var err error
+		title, summary, err = translateTitleAndSummary(ctx, client, title, summary, lang)
+		if err != nil {
+			return "", err
+		}
+	}
+
+	commitMsg, err := git.GetCommitMessageTmpl(map[string]any{
+		git.CommitMessagePrefix:  prefix,
+		git.CommitMessageTitle:   title,
+		git.CommitMessageSummary: summary,
+	})
+	if err != nil {
+		return "", err
+	}
+
+	return commitMsg, nil
+}
+
+// translateTitleAndSummary translates the title and summary in one model
+// call. The first line of the translation is the title, the rest the summary.
+func translateTitleAndSummary(ctx context.Context, client ai.TextGenerator, title, summary, lang string) (string, string, error) {
+	translated, err := translateContent(ctx, client, title+"\n\n"+summary, lang)
+	if err != nil {
+		return "", "", err
+	}
+
+	title, summary, _ = strings.Cut(strings.TrimSpace(translated), "\n")
+	return strings.TrimSpace(title), strings.TrimLeft(summary, "\r\n"), nil
 }
