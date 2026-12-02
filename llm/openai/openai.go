@@ -69,6 +69,13 @@ func (c *Client) chatCompletion(ctx context.Context, text string) (*Response, er
 	if err != nil {
 		return nil, err
 	}
+	if len(resp.Choices) == 0 {
+		return nil, &ai.Error{
+			Kind:      ai.ErrFailed,
+			Message:   "The model returned a response with no choices",
+			RequestID: resp.Header().Get("x-request-id"),
+		}
+	}
 
 	return &Response{
 		Text:       resp.Choices[0].Message.Content,
