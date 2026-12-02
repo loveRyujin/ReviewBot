@@ -1,7 +1,9 @@
 package git
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -101,6 +103,71 @@ func TestConfigNewClonesDefaultExcludeList(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(second.excludedList, ","), "custom-a") {
 		t.Fatalf("second command exclude list should not contain earlier config values: %v", second.excludedList)
+	}
+}
+
+// TestDiffFilesExcludes checks which staged files reach the diff: built-in
+// patterns apply at any depth, while user patterns keep plain pathspec
+// semantics.
+func TestDiffFilesExcludes(t *testing.T) {
+	setupRepo(t)
+
+	tests := []struct {
+		path     string
+		excluded bool
+	}{
+		{"main.go", false},
+		{"binary.go", false},
+		{"src/bin.go", false},
+		{"robin/main.go", false},
+		{"go.sum", true},
+		{"bin/app", true},
+		{"cmd/tool/bin/app", true},
+		{"node_modules/pkg/index.js", true},
+		{"web/node_modules/pkg/index.js", true},
+		{"x.pyc", true},
+		{"a/b/x.pyc", true},
+		{"pkg/__pycache__/m.cpython-312.pyc", true},
+		{".DS_Store", true},
+		{"a/.DS_Store", true},
+		{"App.dSYM/Contents/Info.plist", true},
+		{"build/out.txt", true},
+		{"lib/build/out.txt", true},
+		{"server.log", true},
+		{"logs/today.log", true},
+		// User patterns: a directory prefix and a wildcard that, without
+		// glob magic, also matches across directories.
+		{"docs/guide.txt", true},
+		{"nested/docs/guide.txt", false},
+		{"notes/a/b.secret", true},
+	}
+
+	paths := make([]string, len(tests))
+	for i, tt := range tests {
+		paths[i] = tt.path
+		if err := os.MkdirAll(filepath.Dir(tt.path), 0o755); err != nil {
+			t.Fatalf("mkdir for %s: %v", tt.path, err)
+		}
+		if err := os.WriteFile(tt.path, []byte("content of "+tt.path+"\n"), 0o644); err != nil {
+			t.Fatalf("write %s: %v", tt.path, err)
+		}
+	}
+	// --force: a global gitignore may cover some of these paths.
+	gitRun(t, append([]string{"add", "--force", "--"}, paths...)...)
+
+	cmd := (&Config{DiffUnified: 3, ExcludedList: []string{"docs", "*.secret"}}).New()
+	diff, err := cmd.DiffFiles()
+	if err != nil {
+		t.Fatalf("DiffFiles: %v", err)
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			header := fmt.Sprintf("diff --git a/%s b/%s", tt.path, tt.path)
+			if got := strings.Contains(diff, header); got == tt.excluded {
+				t.Fatalf("%s: in diff = %v, want %v", tt.path, got, !tt.excluded)
+			}
+		})
 	}
 }
 

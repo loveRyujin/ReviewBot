@@ -142,6 +142,14 @@ func (c *Client) StreamChatCompletion(ctx context.Context, text string, handler 
 	return nil
 }
 
+// DeepSeek serves an OpenAI-compatible API. These apply when ai.base_url or
+// ai.model is unset; without DeepSeekAPI the client would fall back to
+// api.openai.com and send the DeepSeek key there.
+const (
+	DeepSeekAPI   = "https://api.deepseek.com"
+	DeepSeekModel = "deepseek-chat"
+)
+
 type Config struct {
 	BaseURL          string
 	ApiKey           string

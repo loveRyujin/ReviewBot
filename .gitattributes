@@ -1,0 +1,3 @@
+# Templates are embedded into the binary; keep LF so a Windows checkout
+# (core.autocrlf) does not put CRLF into prompts and commit messages.
+*.tmpl text eol=lf
