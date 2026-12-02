@@ -135,18 +135,32 @@ func (cmd *Command) excludedFiles() []string {
 	return excludedFiles
 }
 
+// diffRevisions returns what to diff: the index against HEAD or, when
+// amending, the last commit against its parent. A root commit has no parent,
+// so it is diffed against the empty tree.
+func (cmd *Command) diffRevisions() ([]string, error) {
+	if !cmd.isAmend {
+		return []string{"--staged"}, nil
+	}
+	if _, err := run("rev-parse", "--verify", "--quiet", "HEAD^"); err == nil {
+		return []string{"HEAD^", "HEAD"}, nil
+	}
+	// Hashing an empty tree yields the empty tree's ID in the repository's
+	// object format (SHA-1 or SHA-256); run gives git an empty stdin.
+	emptyTree, err := run("hash-object", "-t", "tree", "--stdin")
+	if err != nil {
+		return nil, err
+	}
+	return []string{emptyTree, "HEAD"}, nil
+}
+
 // diffNameArgs builds the git diff command (name-only) with exclusions applied.
-func (cmd *Command) diffNameArgs() []string {
+func (cmd *Command) diffNameArgs(revisions []string) []string {
 	args := []string{
 		"diff",
 		"--name-only",
 	}
-
-	if cmd.isAmend {
-		args = append(args, "HEAD^", "HEAD")
-	} else {
-		args = append(args, "--staged")
-	}
+	args = append(args, revisions...)
 
 	excludedFiles := cmd.excludedFiles()
 	args = append(args, excludedFiles...)
@@ -155,19 +169,14 @@ func (cmd *Command) diffNameArgs() []string {
 }
 
 // diffFilesArgs builds git diff arguments with ReviewBot defaults.
-func (cmd *Command) diffFilesArgs() []string {
+func (cmd *Command) diffFilesArgs(revisions []string) []string {
 	args := []string{
 		"diff",
 		"--ignore-all-space",
 		"--diff-algorithm=minimal",
 		"--unified=" + strconv.Itoa(cmd.diffUnified),
 	}
-
-	if cmd.isAmend {
-		args = append(args, "HEAD^", "HEAD")
-	} else {
-		args = append(args, "--staged")
-	}
+	args = append(args, revisions...)
 
 	excludedFiles := cmd.excludedFiles()
 	args = append(args, excludedFiles...)
@@ -203,9 +212,13 @@ func (cmd *Command) Commit(msg string) (string, error) {
 	return output, nil
 }
 
-// DiffFiles returns the staged diff (or HEAD^ vs HEAD when amending).
+// DiffFiles returns the staged diff or, when amending, the last commit's diff.
 func (cmd *Command) DiffFiles() (string, error) {
-	names, err := run(cmd.diffNameArgs()...)
+	revisions, err := cmd.diffRevisions()
+	if err != nil {
+		return "", err
+	}
+	names, err := run(cmd.diffNameArgs(revisions)...)
 	if err != nil {
 		return "", err
 	}
@@ -213,7 +226,7 @@ func (cmd *Command) DiffFiles() (string, error) {
 		return "", errors.New("please add your staged changes using git add <files...>")
 	}
 
-	return run(cmd.diffFilesArgs()...)
+	return run(cmd.diffFilesArgs(revisions)...)
 }
 
 // Add stages the provided paths using git add. Paths must be non-empty.
