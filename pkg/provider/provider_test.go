@@ -97,6 +97,29 @@ func TestNewErrors(t *testing.T) {
 	}
 }
 
+func TestNewWithBadProxy(t *testing.T) {
+	proxies := []struct {
+		name    string
+		set     func(*config.Config)
+		wantMsg string
+	}{
+		{name: "http proxy", set: func(c *config.Config) { c.Proxy.ProxyURL = "://invalid" }, wantMsg: "invalid proxy URL"},
+		{name: "socks proxy", set: func(c *config.Config) { c.Proxy.SocksURL = "http://proxy.example.com:8080" }, wantMsg: "invalid SOCKS URL"},
+	}
+	for _, name := range []string{"openai", "deepseek", "gemini", "anthropic"} {
+		for _, p := range proxies {
+			t.Run(name+"/"+p.name, func(t *testing.T) {
+				cfg := cfgFor(name, "", "test-key")
+				cfg.AI.Model = "test-model" // gemini and anthropic need one
+				p.set(cfg)
+				var err error
+				require.NotPanics(t, func() { _, err = New(t.Context(), cfg) })
+				require.ErrorContains(t, err, p.wantMsg)
+			})
+		}
+	}
+}
+
 func TestResolveAuth(t *testing.T) {
 	tests := []struct {
 		provider, auth string

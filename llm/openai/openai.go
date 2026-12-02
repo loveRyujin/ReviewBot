@@ -55,7 +55,7 @@ func (c *Client) chatCompletion(ctx context.Context, text string) (*Response, er
 		FrequencyPenalty: c.FrequencyPenalty,
 		Messages: []openai.ChatCompletionMessage{
 			{
-				Role:    openai.ChatMessageRoleAssistant,
+				Role:    openai.ChatMessageRoleSystem,
 				Content: "You are a helpful assistant.",
 			},
 			{
@@ -68,6 +68,13 @@ func (c *Client) chatCompletion(ctx context.Context, text string) (*Response, er
 	resp, err := c.client.CreateChatCompletion(ctx, req)
 	if err != nil {
 		return nil, err
+	}
+	if len(resp.Choices) == 0 {
+		return nil, &ai.Error{
+			Kind:      ai.ErrFailed,
+			Message:   "The model returned a response with no choices",
+			RequestID: resp.Header().Get("x-request-id"),
+		}
 	}
 
 	return &Response{
@@ -87,7 +94,7 @@ func (c *Client) StreamChatCompletion(ctx context.Context, text string, handler 
 		FrequencyPenalty: c.FrequencyPenalty,
 		Messages: []openai.ChatCompletionMessage{
 			{
-				Role:    openai.ChatMessageRoleAssistant,
+				Role:    openai.ChatMessageRoleSystem,
 				Content: "You are a helpful assistant.",
 			},
 			{
@@ -167,7 +174,10 @@ func (cfg *Config) New(proxyCfg *proxy.Config) (*Client, error) {
 		c.BaseURL = cfg.BaseURL
 	}
 
-	httpClient, _ := proxyCfg.New()
+	httpClient, err := proxyCfg.New()
+	if err != nil {
+		return nil, err
+	}
 	c.HTTPClient = httpClient
 
 	client := openai.NewClientWithConfig(c)
