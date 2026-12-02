@@ -95,7 +95,7 @@ Below is the code patch, please provide feedback:
 常见占位符说明：
 - `{{ .file_diffs }}`：传入的完整 Git diff 或单个文件 diff 文本。
 - `{{ .summary_points }}`：模型生成的文件级摘要列表，常用于后续提炼 commit 信息。
-- `{{ .output_language }}`：目标输出语言标识（例如 `en`、`zh-cn`）。
+- `{{ .output_language }}`：由 `git.lang` / `--output_lang` 换算出的目标语言名称（例如 `English`、`Simplified Chinese`、`Traditional Chinese`、`Japanese`）。
 - `{{ .output_message }}`：待翻译的原始文本内容。
 
 ### Anthropic（Claude）
