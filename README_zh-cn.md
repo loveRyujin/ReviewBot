@@ -237,6 +237,9 @@ reviewbot review --stream
 reviewbot review --output_lang=zh-cn
 reviewbot commit --output_lang=zh-cn
 ```
+
+`commit` 只翻译标题和摘要，Conventional Commits 前缀（如 `feat(cli):`）不会交给模型翻译，始终保留英文。
+
 ![review_translation](./images/review_spinner_translation.gif)
 
 ### 从外部来源获取 git diff
