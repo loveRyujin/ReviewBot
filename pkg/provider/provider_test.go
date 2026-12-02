@@ -34,10 +34,17 @@ func cfgFor(provider, auth, key string) *config.Config {
 	return cfg
 }
 
+func withModel(cfg *config.Config, model string) *config.Config {
+	cfg.AI.Model = model
+	return cfg
+}
+
 func TestNewWithAPIKey(t *testing.T) {
 	for _, name := range []string{"openai", "deepseek", "gemini", "anthropic"} {
 		t.Run(name, func(t *testing.T) {
-			client, err := New(t.Context(), cfgFor(name, "", "test-key"))
+			cfg := cfgFor(name, "", "test-key")
+			cfg.AI.Model = "test-model"
+			client, err := New(t.Context(), cfg)
 			require.NoError(t, err)
 			assert.NotNil(t, client)
 		})
@@ -74,6 +81,18 @@ func TestNewErrors(t *testing.T) {
 			name:    "auth the provider lacks",
 			cfg:     cfgFor("gemini", "subscription", "k"),
 			wantMsg: []string{`provider "gemini" does not support auth "subscription" (supported: api_key)`},
+		},
+		{
+			name:     "gemini without a model",
+			cfg:      cfgFor("gemini", "", "k"),
+			wantKind: ai.ErrInvalidRequest,
+			wantMsg:  []string{"ai.model is required for provider gemini", "reviewbot config set ai.model", "--ai-model"},
+		},
+		{
+			name:     "anthropic with an empty model",
+			cfg:      withModel(cfgFor("anthropic", "", "k"), " "),
+			wantKind: ai.ErrInvalidRequest,
+			wantMsg:  []string{"ai.model is required for provider anthropic"},
 		},
 		{
 			name:     "cursor with an api key but none set",
