@@ -10,6 +10,9 @@ import (
 	"strings"
 )
 
+// excludeFromDiff lists built-in exclusions as glob pathspecs, relative to the
+// repository root: "**/" matches any directory (including none) and a
+// trailing "/**" matches everything inside a directory.
 var excludeFromDiff = []string{
 	// Go module artifacts
 	"go.sum",
@@ -17,43 +20,43 @@ var excludeFromDiff = []string{
 	"coverage.out",
 
 	// Generic build outputs
-	"**/bin/",
-	"**/build/",
-	"**/dist/",
-	"**/out/",
-	"**/release/",
-	"**/tmp/",
-	"**/coverage/",
+	"**/bin/**",
+	"**/build/**",
+	"**/dist/**",
+	"**/out/**",
+	"**/release/**",
+	"**/tmp/**",
+	"**/coverage/**",
 
 	// JavaScript / TypeScript
-	"**/node_modules/",
-	"**/.next/",
-	"**/.nuxt/",
-	"**/.turbo/",
+	"**/node_modules/**",
+	"**/.next/**",
+	"**/.nuxt/**",
+	"**/.turbo/**",
 
 	// Python
-	"**/__pycache__/",
+	"**/__pycache__/**",
 	"**/*.pyc",
-	"**/.pytest_cache/",
-	"**/.mypy_cache/",
-	"**/.ruff_cache/",
+	"**/.pytest_cache/**",
+	"**/.mypy_cache/**",
+	"**/.ruff_cache/**",
 
 	// Java / Kotlin / JVM
-	"**/.gradle/",
+	"**/.gradle/**",
 	"**/*.class",
-	"**/target/",
+	"**/target/**",
 
 	// .NET
-	"**/obj/",
+	"**/obj/**",
 
 	// Apple / Xcode
-	"**/DerivedData/",
+	"**/DerivedData/**",
 	"**/*.xcuserstate",
 
 	// IDE / OS metadata
 	"**/.DS_Store",
-	"**/.idea/",
-	"**/.vscode/",
+	"**/.idea/**",
+	"**/.vscode/**",
 	"**/*.iml",
 
 	// Compiled binaries and archives
@@ -68,7 +71,7 @@ var excludeFromDiff = []string{
 	"**/*.gch",
 	"**/*.pch",
 	"**/*.rlib",
-	"**/*.dSYM/",
+	"**/*.dSYM/**",
 	"**/*.profraw",
 	"**/*.profdata",
 	"**/*.prof",
@@ -119,12 +122,15 @@ func run(args ...string) (string, error) {
 	return strings.TrimSpace(stdout.String()), nil
 }
 
-// excludedFiles returns a list of file paths prefixed with ":(exclude,top)",
-// representing files to be excluded based on the command's excluded list.
+// excludedFiles returns the exclude pathspecs for the diff. Built-in patterns
+// use glob magic so "**" works; user patterns keep plain pathspec semantics.
 func (cmd *Command) excludedFiles() []string {
-	excludedFiles := make([]string, len(cmd.excludedList))
-	for i := range len(cmd.excludedList) {
-		excludedFiles[i] = ":(exclude,top)" + cmd.excludedList[i]
+	excludedFiles := make([]string, 0, len(excludeFromDiff)+len(cmd.excludedList))
+	for _, pattern := range excludeFromDiff {
+		excludedFiles = append(excludedFiles, ":(exclude,top,glob)"+pattern)
+	}
+	for _, pattern := range cmd.excludedList {
+		excludedFiles = append(excludedFiles, ":(exclude,top)"+pattern)
 	}
 	return excludedFiles
 }
@@ -231,7 +237,7 @@ type Config struct {
 func (cfg *Config) New() *Command {
 	command := &Command{
 		diffUnified:  cfg.DiffUnified,
-		excludedList: append(slices.Clone(excludeFromDiff), cfg.ExcludedList...),
+		excludedList: slices.Clone(cfg.ExcludedList),
 		isAmend:      cfg.IsAmend,
 	}
 
