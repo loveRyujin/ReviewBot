@@ -123,7 +123,11 @@ func (cfg *Config) New() (*http.Client, error) {
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
 	} else if cfg.SocksURL != "" {
-		socks, err := proxy.SOCKS5("tcp", cfg.SocksURL, nil, dialer)
+		addr, auth, err := parseSocksURL(cfg.SocksURL)
+		if err != nil {
+			return nil, err
+		}
+		socks, err := proxy.SOCKS5("tcp", addr, auth, dialer)
 		if err != nil {
 			return nil, fmt.Errorf("can't connect to the SOCKS5 proxy: %s", err)
 		}
