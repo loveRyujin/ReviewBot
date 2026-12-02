@@ -58,6 +58,18 @@ func TestConfig_New(t *testing.T) {
 			wantModel: "gpt-4-turbo",
 			wantErr:   false,
 		},
+		{
+			name:     "invalid proxy URL",
+			cfg:      Config{ApiKey: "sk-test-key", Model: "gpt-4"},
+			proxyCfg: &proxy.Config{ProxyURL: "://invalid"},
+			wantErr:  true,
+		},
+		{
+			name:     "invalid SOCKS URL",
+			cfg:      Config{ApiKey: "sk-test-key", Model: "gpt-4"},
+			proxyCfg: &proxy.Config{SocksURL: "http://proxy.example.com:8080"},
+			wantErr:  true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -65,6 +77,7 @@ func TestConfig_New(t *testing.T) {
 			client, err := tt.cfg.New(tt.proxyCfg)
 			if tt.wantErr {
 				assert.Error(t, err)
+				assert.Nil(t, client)
 				return
 			}
 

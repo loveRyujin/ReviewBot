@@ -166,7 +166,10 @@ func (cfg *Config) New(proxyCfg *proxy.Config) (*Client, error) {
 		c.BaseURL = cfg.BaseURL
 	}
 
-	httpClient, _ := proxyCfg.New()
+	httpClient, err := proxyCfg.New()
+	if err != nil {
+		return nil, err
+	}
 	c.HTTPClient = httpClient
 
 	client := openai.NewClientWithConfig(c)

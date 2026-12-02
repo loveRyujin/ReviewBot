@@ -153,7 +153,10 @@ type Config struct {
 }
 
 func (cfg *Config) New(ctx context.Context, proxyCfg *proxy.Config) (*Client, error) {
-	httpClient, _ := proxyCfg.New()
+	httpClient, err := proxyCfg.New()
+	if err != nil {
+		return nil, err
+	}
 	httpOption := genai.HTTPOptions{}
 	if cfg.BaseURL != "" {
 		httpOption.BaseURL = cfg.BaseURL
