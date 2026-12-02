@@ -3,7 +3,7 @@ package git
 import (
 	"bytes"
 	"embed"
-	"html/template"
+	"text/template"
 )
 
 const (

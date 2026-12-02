@@ -3,7 +3,6 @@ package cmd
 import (
 	"errors"
 	"fmt"
-	"html"
 
 	"github.com/fatih/color"
 	"github.com/loveRyujin/ReviewBot/git"
@@ -132,12 +131,11 @@ var commitCmd = &cobra.Command{
 			return err
 		}
 
-		escapeCommitMsg := html.UnescapeString(commitMsg)
 		lang := prompt.GetLanguage(globalConfig.Git.Lang)
-		commitOutput := escapeCommitMsg
+		commitOutput := commitMsg
 
 		if lang != prompt.DefaultLanguage {
-			translated, err := translateContent(cmd.Context(), client, escapeCommitMsg, lang)
+			translated, err := translateContent(cmd.Context(), client, commitMsg, lang)
 			if err != nil {
 				return err
 			}

@@ -3,12 +3,12 @@ package prompt
 import (
 	"bytes"
 	"embed"
-	"html/template"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 	"sync"
+	"text/template"
 )
 
 const (

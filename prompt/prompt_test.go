@@ -3,6 +3,7 @@ package prompt
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -49,5 +50,34 @@ func TestCustomTemplatePathTraversal(t *testing.T) {
 	_, err := GetPromptTmpl("../prompt.go", map[string]any{})
 	if err == nil {
 		t.Fatal("expected error for path traversal")
+	}
+}
+
+// TestGetPromptTmplKeepsSpecialCharacters guards against HTML escaping:
+// diffs and summaries must reach the model byte-for-byte.
+func TestGetPromptTmplKeepsSpecialCharacters(t *testing.T) {
+	const raw = `-if a < b && c > d { s := "x" + 'y' }`
+
+	tests := []struct {
+		file string
+		key  string
+	}{
+		{CodeReviewFileDiffTmpl, FileDiff},
+		{CommitFileDiffTmpl, FileDiff},
+		{CommitMessagePrefixTmpl, SummaryPoint},
+		{CommitMessageTitleTmpl, SummaryPoint},
+		{TranslationTmpl, OutputMessage},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.file, func(t *testing.T) {
+			got, err := GetPromptTmpl(tt.file, map[string]any{tt.key: raw})
+			if err != nil {
+				t.Fatalf("GetPromptTmpl: %v", err)
+			}
+			if !strings.Contains(got, raw) {
+				t.Fatalf("rendered template escaped the input; want %q in:\n%s", raw, got)
+			}
+		})
 	}
 }
