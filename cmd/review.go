@@ -144,7 +144,7 @@ func executeReview(ctx context.Context, client ai.TextGenerator, reviewPrompt st
 		color.Magenta(resp.TokenUsage.String())
 
 		if lang != prompt.DefaultLanguage {
-			summary, err = translateContent(ctx, client, summary, lang)
+			summary, err = translateContent(ctx, client, summary, lang, "review summary")
 			if err != nil {
 				return err
 			}
@@ -187,8 +187,10 @@ func streamTranslation(ctx context.Context, client ai.TextGenerator, content str
 	return streamOutput(ctx, client, instruction, colorF)
 }
 
-// translateContent translates the given content into the specified language using the provided AI text generator.
-func translateContent(ctx context.Context, client ai.TextGenerator, content string, lang string) (string, error) {
+// translateContent translates content into lang with the provided AI text
+// generator; subject names what is translated (e.g. "review summary") in the
+// progress output.
+func translateContent(ctx context.Context, client ai.TextGenerator, content, lang, subject string) (string, error) {
 	instruction, err := prompt.GetPromptTmpl(prompt.TranslationTmpl, map[string]any{
 		prompt.OutputLang:    lang,
 		prompt.OutputMessage: content,
@@ -197,13 +199,13 @@ func translateContent(ctx context.Context, client ai.TextGenerator, content stri
 		return "", err
 	}
 
-	color.Cyan("We are trying to translate the code review summary to " + lang)
+	color.Cyan("Translating the " + subject + " to " + lang)
 
 	var resp *ai.Response
 	spinnerErr := progress.WithSpinnerAndCustomMessages(
-		"🌐 Translating review summary...",
+		"🌐 Translating "+subject+"...",
 		"Translation completed",
-		"Failed to translate review summary",
+		"Failed to translate "+subject,
 		func() error {
 			resp, err = client.ChatCompletion(ctx, instruction)
 			return err
