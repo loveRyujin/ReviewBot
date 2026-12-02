@@ -55,7 +55,7 @@ func (c *Client) chatCompletion(ctx context.Context, text string) (*Response, er
 		FrequencyPenalty: c.FrequencyPenalty,
 		Messages: []openai.ChatCompletionMessage{
 			{
-				Role:    openai.ChatMessageRoleAssistant,
+				Role:    openai.ChatMessageRoleSystem,
 				Content: "You are a helpful assistant.",
 			},
 			{
@@ -94,7 +94,7 @@ func (c *Client) StreamChatCompletion(ctx context.Context, text string, handler 
 		FrequencyPenalty: c.FrequencyPenalty,
 		Messages: []openai.ChatCompletionMessage{
 			{
-				Role:    openai.ChatMessageRoleAssistant,
+				Role:    openai.ChatMessageRoleSystem,
 				Content: "You are a helpful assistant.",
 			},
 			{

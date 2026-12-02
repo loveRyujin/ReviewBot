@@ -96,3 +96,43 @@ func TestStreamChatCompletionSkipsChunksWithoutChoices(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Hello, world", got.String())
 }
+
+func TestChatRequestRoles(t *testing.T) {
+	const okBody = `{"id":"x","choices":[{"index":0,"message":{"role":"assistant","content":"ok"}}]}`
+	tests := []struct {
+		name        string
+		contentType string
+		body        string
+		call        func(c *Client) error
+	}{
+		{
+			name: "non-streaming", contentType: "application/json", body: okBody,
+			call: func(c *Client) error {
+				_, err := c.ChatCompletion(t.Context(), "review this")
+				return err
+			},
+		},
+		{
+			name: "streaming", contentType: "text/event-stream",
+			body: chunks(`{"id":"x","choices":[{"index":0,"delta":{"content":"ok"}}]}`),
+			call: func(c *Client) error {
+				return c.StreamChatCompletion(t.Context(), "review this", func(string) error { return nil })
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			payloads := make(chan map[string]any, 1)
+			server := chatServer(t, tt.contentType, tt.body, func(payload map[string]any) { payloads <- payload })
+
+			require.NoError(t, tt.call(chatClient(t, server.URL)))
+			messages, ok := (<-payloads)["messages"].([]any)
+			require.True(t, ok)
+			var roles []any
+			for _, m := range messages {
+				roles = append(roles, m.(map[string]any)["role"])
+			}
+			assert.Equal(t, []any{"system", "user"}, roles)
+		})
+	}
+}
