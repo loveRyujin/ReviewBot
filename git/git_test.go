@@ -94,12 +94,15 @@ func TestCommandCommit(t *testing.T) {
 	}
 }
 
-// TestCommandDiffFilesAmend verifies amend mode diffs the last commit,
-// including when that commit is the repository's root commit.
+// TestCommandDiffFilesAmend verifies amend mode diffs what "git commit
+// --amend" would commit: the last commit plus staged changes, against the
+// parent (or the empty tree for a root commit), leaving out unstaged changes.
 func TestCommandDiffFilesAmend(t *testing.T) {
 	tests := []struct {
 		name      string
 		commits   []string // one file per commit, named after the entry
+		staged    []string // written with "content of <file>" and staged after the commits
+		unstaged  []string // written with "unstaged change to <file>" but not staged
 		wantIn    []string
 		wantNotIn []string
 	}{
@@ -114,16 +117,41 @@ func TestCommandDiffFilesAmend(t *testing.T) {
 			wantIn:    []string{"second.txt"},
 			wantNotIn: []string{"first.txt"},
 		},
+		{
+			name:      "later commit with staged file",
+			commits:   []string{"first.txt", "second.txt"},
+			staged:    []string{"third.txt"},
+			wantIn:    []string{"second.txt", "third.txt"},
+			wantNotIn: []string{"first.txt"},
+		},
+		{
+			name:    "root commit with staged file",
+			commits: []string{"first.txt"},
+			staged:  []string{"second.txt"},
+			wantIn:  []string{"first.txt", "second.txt"},
+		},
+		{
+			name:      "unstaged changes left out",
+			commits:   []string{"first.txt", "second.txt"},
+			unstaged:  []string{"second.txt", "untracked.txt"},
+			wantIn:    []string{"content of second.txt"},
+			wantNotIn: []string{"unstaged change", "untracked.txt", "first.txt"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			setupRepo(t)
 			for _, file := range tt.commits {
-				if err := os.WriteFile(file, []byte("content of "+file), 0o644); err != nil {
-					t.Fatalf("write %s: %v", file, err)
-				}
+				writeFile(t, file, "content of "+file)
 				gitRun(t, "add", file)
 				gitRun(t, "commit", "--message=add "+file)
+			}
+			for _, file := range tt.staged {
+				writeFile(t, file, "content of "+file)
+				gitRun(t, "add", file)
+			}
+			for _, file := range tt.unstaged {
+				writeFile(t, file, "unstaged change to "+file)
 			}
 
 			cmd := (&Config{DiffUnified: 3, IsAmend: true}).New()
@@ -142,6 +170,19 @@ func TestCommandDiffFilesAmend(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestCommandDiffFilesAmendNoCommits expects an error when there is no
+// commit to amend, even if changes are staged.
+func TestCommandDiffFilesAmendNoCommits(t *testing.T) {
+	setupRepo(t)
+	writeFile(t, "foo.txt", "hello")
+	gitRun(t, "add", "foo.txt")
+
+	cmd := (&Config{DiffUnified: 3, IsAmend: true}).New()
+	if _, err := cmd.DiffFiles(); err == nil {
+		t.Fatalf("expected error when amending without commits")
 	}
 }
 
@@ -172,6 +213,13 @@ func TestDiffFilesExcludes(t *testing.T) {
 		{"src/bin.go", false},
 		{"robin/main.go", false},
 		{"go.sum", true},
+		{"services/api/go.sum", true},
+		{"go.work.sum", true},
+		{"services/go.work.sum", true},
+		{"coverage.out", true},
+		{"pkg/coverage.out", true},
+		{"go.sum.bak", false},
+		{"guide/go.summary.md", false},
 		{"bin/app", true},
 		{"cmd/tool/bin/app", true},
 		{"node_modules/pkg/index.js", true},
@@ -243,6 +291,15 @@ func setupRepo(t *testing.T) {
 	gitRun(t, "config", "user.name", "ReviewBot")
 	gitRun(t, "config", "user.email", "bot@example.com")
 	gitRun(t, "config", "commit.gpgsign", "false")
+}
+
+// writeFile writes content to path, failing the test on error.
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
+	}
 }
 
 // gitRun wraps run to fail tests with context on errors.
