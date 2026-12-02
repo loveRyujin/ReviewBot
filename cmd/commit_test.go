@@ -1,10 +1,12 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"testing"
 
+	"github.com/fatih/color"
 	"github.com/loveRyujin/ReviewBot/ai"
 	"github.com/loveRyujin/ReviewBot/prompt"
 	"github.com/stretchr/testify/assert"
@@ -77,4 +79,18 @@ func TestComposeCommitMessage(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTranslateContentNamesWhatItTranslates(t *testing.T) {
+	var out bytes.Buffer
+	previous := color.Output
+	color.Output = &out
+	t.Cleanup(func() { color.Output = previous })
+
+	client := &fakeTranslator{reply: "已翻译"}
+	got, err := translateContent(t.Context(), client, "text", "Simplified Chinese", "commit message")
+	require.NoError(t, err)
+	assert.Equal(t, "已翻译", got)
+	assert.Contains(t, out.String(), "Translating the commit message to Simplified Chinese")
+	assert.NotContains(t, out.String(), "review summary")
 }

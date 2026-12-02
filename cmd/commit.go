@@ -184,7 +184,7 @@ func composeCommitMessage(ctx context.Context, client ai.TextGenerator, prefix, 
 // translateTitleAndSummary translates the title and summary in one model
 // call. The first line of the translation is the title, the rest the summary.
 func translateTitleAndSummary(ctx context.Context, client ai.TextGenerator, title, summary, lang string) (string, string, error) {
-	translated, err := translateContent(ctx, client, title+"\n\n"+summary, lang)
+	translated, err := translateContent(ctx, client, title+"\n\n"+summary, lang, "commit message")
 	if err != nil {
 		return "", "", err
 	}
