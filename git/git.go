@@ -136,14 +136,18 @@ func (cmd *Command) excludedFiles() []string {
 }
 
 // diffRevisions returns what to diff: the index against HEAD or, when
-// amending, the last commit against its parent. A root commit has no parent,
-// so it is diffed against the empty tree.
+// amending, the index against HEAD's parent, which is what "git commit
+// --amend" commits: the last commit plus any staged changes. A root commit
+// has no parent, so the index is diffed against the empty tree.
 func (cmd *Command) diffRevisions() ([]string, error) {
 	if !cmd.isAmend {
-		return []string{"--staged"}, nil
+		return []string{"--cached"}, nil
 	}
 	if _, err := run("rev-parse", "--verify", "--quiet", "HEAD^"); err == nil {
-		return []string{"HEAD^", "HEAD"}, nil
+		return []string{"--cached", "HEAD^"}, nil
+	}
+	if _, err := run("rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
+		return nil, errors.New("nothing to amend: the repository has no commits yet")
 	}
 	// Hashing an empty tree yields the empty tree's ID in the repository's
 	// object format (SHA-1 or SHA-256); run gives git an empty stdin.
@@ -151,7 +155,7 @@ func (cmd *Command) diffRevisions() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []string{emptyTree, "HEAD"}, nil
+	return []string{"--cached", emptyTree}, nil
 }
 
 // diffNameArgs builds the git diff command (name-only) with exclusions applied.
@@ -212,7 +216,8 @@ func (cmd *Command) Commit(msg string) (string, error) {
 	return output, nil
 }
 
-// DiffFiles returns the staged diff or, when amending, the last commit's diff.
+// DiffFiles returns the staged diff or, when amending, the diff of the last
+// commit combined with any staged changes. Unstaged changes are never included.
 func (cmd *Command) DiffFiles() (string, error) {
 	revisions, err := cmd.diffRevisions()
 	if err != nil {
