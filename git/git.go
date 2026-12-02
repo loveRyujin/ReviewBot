@@ -14,10 +14,10 @@ import (
 // repository root: "**/" matches any directory (including none) and a
 // trailing "/**" matches everything inside a directory.
 var excludeFromDiff = []string{
-	// Go module artifacts
-	"go.sum",
-	"go.work.sum",
-	"coverage.out",
+	// Go module checksums and coverage profiles, in any module of a monorepo
+	"**/go.sum",
+	"**/go.work.sum",
+	"**/coverage.out",
 
 	// Generic build outputs
 	"**/bin/**",
