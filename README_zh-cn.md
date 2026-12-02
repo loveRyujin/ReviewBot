@@ -73,7 +73,7 @@ Use "reviewbot [command] --help" for more information about a command.
 ### 配置方式
 使用 `--config` 可指定配置文件。省略时，ReviewBot 依次在 `./config/`、当前目录和用户配置目录中查找 `reviewbot.yaml`，使用首个匹配文件。运行 `reviewbot init` 可交互创建配置，其默认位置是操作系统用户配置目录下的 `reviewbot` 子目录。
 
-环境变量会覆盖文件值，例如 `REVIEWBOT_AI_BASE_URL` 对应 `ai.base_url`。显式传入的命令行参数优先级最高，包括 `--ai-provider` 和 `--ai-model`。可在配置中设置 `runtime.commit.preview`、`runtime.review.mode` 和 `runtime.review.stream`，也可通过 `--preview=false` 或 `--stream=false` 临时关闭相应选项。输出语言按 `--output_lang`、当前命令的 `output_lang`、通用的 `git.lang` 依次取值。
+环境变量会覆盖文件值，例如 `REVIEWBOT_AI_BASE_URL` 对应 `ai.base_url`。显式传入的命令行参数优先级最高，包括 `--ai-provider` 和 `--ai-model`。可在配置中设置 `runtime.commit.preview`、`runtime.review.mode` 和 `runtime.review.stream`，也可通过 `--preview=false` 或 `--stream=false` 临时关闭相应选项。输出语言按 `--output_lang`、当前命令的 `output_lang`、通用的 `git.lang` 依次取值。`gemini` 和 `anthropic` 没有默认模型：请将 `ai.model` 设为账号可用的模型，否则 ReviewBot 会在发送请求前报错并给出提示。
 
 `config list` 显示生效的配置，并隐藏 API 密钥和自定义请求头。`config set` 更新选中的文件，环境变量覆盖值仅在运行时生效。首次配置时，可运行 `reviewbot --config ./reviewbot.yaml config set ai.api_key "<你的 API 密钥>"`，文件不存在时会自动创建。
 

@@ -38,6 +38,9 @@ type method struct {
 type spec struct {
 	defaultAuth Auth
 	methods     map[Auth]method
+	// needsModel: the provider has no sensible default model, so ai.model
+	// must be set rather than falling back to the built-in OpenAI one.
+	needsModel bool
 }
 
 // planBaseURL is where ChatGPT plan requests go; tests replace it.
@@ -59,12 +62,14 @@ var registry = map[string]spec{
 	},
 	ai.Gemini.String(): {
 		defaultAuth: APIKey,
+		needsModel:  true,
 		methods: map[Auth]method{APIKey: {needsKey: true, build: func(ctx context.Context, cfg *config.Config, _ Auth) (ai.TextGenerator, error) {
 			return cfg.GeminiConfig().New(ctx, cfg.ProxyConfig())
 		}}},
 	},
 	ai.Anthropic.String(): {
 		defaultAuth: APIKey,
+		needsModel:  true,
 		methods: map[Auth]method{APIKey: {needsKey: true, build: func(_ context.Context, cfg *config.Config, _ Auth) (ai.TextGenerator, error) {
 			return cfg.AnthropicConfig().New(cfg.ProxyConfig())
 		}}},
@@ -136,16 +141,24 @@ func New(ctx context.Context, cfg *config.Config) (ai.TextGenerator, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := registry[cfg.AI.Provider].methods[auth]
+	s := registry[cfg.AI.Provider]
+	m := s.methods[auth]
 	if m.needsKey && strings.TrimSpace(cfg.AI.APIKey) == "" {
 		hint := "Set it with `reviewbot config set ai.api_key <key>` or the REVIEWBOT_AI_API_KEY environment variable."
-		if _, ok := registry[cfg.AI.Provider].methods[Subscription]; ok {
+		if _, ok := s.methods[Subscription]; ok {
 			hint += " Or use your subscription: set ai.auth to subscription."
 		}
 		return nil, &ai.Error{
 			Kind:    ai.ErrAuthRequired,
 			Message: fmt.Sprintf("ai.api_key is required for provider %s with auth %s", cfg.AI.Provider, auth),
 			Hint:    hint,
+		}
+	}
+	if s.needsModel && strings.TrimSpace(chosenModel(cfg)) == "" {
+		return nil, &ai.Error{
+			Kind:    ai.ErrInvalidRequest,
+			Message: fmt.Sprintf("ai.model is required for provider %s", cfg.AI.Provider),
+			Hint:    "Choose a model available to your account and set it with `reviewbot config set ai.model <model>`, the REVIEWBOT_AI_MODEL environment variable, or --ai-model.",
 		}
 	}
 	return m.build(ctx, cfg, auth)
