@@ -136,3 +136,13 @@ func TestChatRequestRoles(t *testing.T) {
 		})
 	}
 }
+
+func TestChatCompletionCopiesPromptTokensDetails(t *testing.T) {
+	const body = `{"id":"x","choices":[{"index":0,"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":10,"completion_tokens":4,"total_tokens":14,"prompt_tokens_details":{"cached_tokens":6}}}`
+	server := chatServer(t, "application/json", body, nil)
+
+	resp, err := chatClient(t, server.URL).ChatCompletion(t.Context(), "hi")
+	require.NoError(t, err)
+	require.NotNil(t, resp.TokenUsage.PromptTokensDetails)
+	assert.Equal(t, 6, resp.TokenUsage.PromptTokensDetails.CachedTokens)
+}

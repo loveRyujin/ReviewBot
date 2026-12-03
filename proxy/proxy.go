@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -32,14 +33,15 @@ func (c *customTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("origin transport is not set")
 	}
 
-	// Set custom headers
+	// Clone the request so RoundTrip never mutates the caller's request.
+	outReq := req.Clone(req.Context())
 	for key, values := range c.headers {
 		for _, value := range values {
-			req.Header.Add(key, value)
+			outReq.Header.Add(key, value)
 		}
 	}
 
-	resp, err := c.transport.RoundTrip(req)
+	resp, err := c.transport.RoundTrip(outReq)
 	if err != nil || c.idle <= 0 || resp.Body == nil {
 		return resp, err
 	}
@@ -87,6 +89,12 @@ func toHTTPHeaders(headers []string) http.Header {
 	return httpHeaders
 }
 
+// ErrInvalidURL is returned instead of net/url's raw parse error, which can
+// echo credentials or fragments of them (for example when a password contains
+// an unencoded '/' or '?').
+var ErrInvalidURL = errors.New("invalid URL (details redacted; check scheme, host, port, and percent-encode special characters in credentials)")
+
+// Config tracks proxy configuration fields.
 type Config struct {
 	ProxyURL   string
 	SocksURL   string
@@ -104,6 +112,7 @@ type Config struct {
 func (cfg *Config) New() (*http.Client, error) {
 	dialer := &net.Dialer{Timeout: cfg.Timeout, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
+		Proxy:               http.ProxyFromEnvironment,
 		DialContext:         dialer.DialContext,
 		ForceAttemptHTTP2:   true,
 		TLSHandshakeTimeout: cfg.Timeout,
@@ -119,7 +128,7 @@ func (cfg *Config) New() (*http.Client, error) {
 	if cfg.ProxyURL != "" {
 		proxyURL, err := url.Parse(cfg.ProxyURL)
 		if err != nil {
-			return nil, fmt.Errorf("invalid proxy URL: %s", err)
+			return nil, fmt.Errorf("invalid proxy URL: %w", ErrInvalidURL)
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
 	} else if cfg.SocksURL != "" {
@@ -135,6 +144,7 @@ func (cfg *Config) New() (*http.Client, error) {
 		if !ok {
 			return nil, fmt.Errorf("SOCKS5 dialer does not support contexts")
 		}
+		transport.Proxy = nil
 		transport.DialContext = contextDialer.DialContext
 	}
 

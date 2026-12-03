@@ -9,6 +9,8 @@ import (
 	"github.com/fatih/color"
 	"github.com/loveRyujin/ReviewBot/ai"
 	"github.com/loveRyujin/ReviewBot/git"
+	"github.com/loveRyujin/ReviewBot/llm/openai"
+	"github.com/loveRyujin/ReviewBot/pkg/config"
 	"github.com/loveRyujin/ReviewBot/prompt"
 	"github.com/spf13/cobra"
 )
@@ -27,13 +29,14 @@ func init() {
 	commitCmd.PersistentFlags().StringArrayVar(&excludedList, "exclude_list", []string{}, "list of files to exclude from review")
 	commitCmd.PersistentFlags().BoolVar(&amend, "amend", false, "amend the commit message")
 	commitCmd.PersistentFlags().StringVar(&outputLang, "output_lang", "en", "output language of the commit message(default: English)")
+	commitCmd.PersistentFlags().IntVar(&maxInputSize, "max_input_size", 20*1024*1024, "maximum git diff input size(default: 20MB, units: bytes)")
 	commitCmd.PersistentFlags().BoolVar(&autoStage, "auto_stage", false, "automatically run 'git add .' before generating the commit message")
 }
 
 // commitCmd is a Cobra command that automates the generation of commit messages
 var commitCmd = &cobra.Command{
 	Use:     "commit",
-	Short:   "Automically generate commit message",
+	Short:   "Automatically generate commit message",
 	PreRunE: loadCommandConfig,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		g := globalConfig.GitCommandConfig().New()
@@ -79,7 +82,7 @@ var commitCmd = &cobra.Command{
 			return err
 		}
 		// Read after building the client, which may pick the plan's model.
-		currentModel := globalConfig.AI.Model
+		currentModel := displayCommitModel(globalConfig)
 		// get file diff summary prompt for commit message
 		instruction, err := prompt.GetPromptTmpl(prompt.CommitFileDiffTmpl, map[string]any{prompt.FileDiff: diff})
 		if err != nil {
@@ -161,6 +164,8 @@ var commitCmd = &cobra.Command{
 // lang is not English, the title and summary are translated first, so the
 // Conventional Commits prefix never reaches the model and stays as is.
 func composeCommitMessage(ctx context.Context, client ai.TextGenerator, prefix, title, summary, lang string) (string, error) {
+	prefix = sanitizeCommitPrefix(prefix)
+	title = strings.TrimSpace(title)
 	if lang != prompt.DefaultLanguage {
 		var err error
 		title, summary, err = translateTitleAndSummary(ctx, client, title, summary, lang)
@@ -179,6 +184,33 @@ func composeCommitMessage(ctx context.Context, client ai.TextGenerator, prefix, 
 	}
 
 	return commitMsg, nil
+}
+
+// sanitizeCommitPrefix trims whitespace, surrounding quotes/backticks, and
+// trailing colons that models occasionally include around a commit type.
+func sanitizeCommitPrefix(raw string) string {
+	p := strings.TrimSpace(raw)
+	p = strings.TrimRight(p, ":")
+	p = strings.TrimSpace(p)
+	p = strings.Trim(p, "`\"'")
+	p = strings.TrimSpace(p)
+	p = strings.TrimRight(p, ":")
+	return strings.TrimSpace(p)
+}
+
+// displayCommitModel returns the effective model name shown to the user.
+func displayCommitModel(cfg *config.Config) string {
+	switch cfg.AI.Provider {
+	case ai.DeepSeek.String():
+		if cfg.AI.Model == "" || cfg.AI.Model == config.DefaultModel {
+			return openai.DeepSeekModel
+		}
+	case ai.Cursor.String():
+		if cfg.AI.Model == "" || cfg.AI.Model == config.DefaultModel {
+			return "account default"
+		}
+	}
+	return cfg.AI.Model
 }
 
 // translateTitleAndSummary translates the title and summary in one model

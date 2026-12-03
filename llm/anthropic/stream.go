@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -37,17 +38,21 @@ func readStream(ctx context.Context, body io.Reader, handler ai.ChunkHandler) (a
 			return ai.TokenUsage{}, err
 		}
 		line, err := reader.ReadString('\n')
-		if err == io.EOF {
-			return ai.TokenUsage{}, fmt.Errorf("anthropic stream ended before message_stop: %w", io.ErrUnexpectedEOF)
-		}
-		if err != nil {
+		eof := errors.Is(err, io.EOF)
+		if err != nil && (!eof || (line == "" && len(data) == 0)) {
+			if eof {
+				return ai.TokenUsage{}, fmt.Errorf("anthropic stream ended before message_stop: %w", io.ErrUnexpectedEOF)
+			}
 			return ai.TokenUsage{}, err
 		}
 		line = strings.TrimRight(line, "\r\n")
 		if field, value, _ := strings.Cut(line, ":"); field == "data" {
 			data = append(data, strings.TrimPrefix(value, " "))
 		}
-		if line != "" || len(data) == 0 {
+		if (!eof && line != "") || len(data) == 0 {
+			if eof {
+				return ai.TokenUsage{}, fmt.Errorf("anthropic stream ended before message_stop: %w", io.ErrUnexpectedEOF)
+			}
 			continue
 		}
 
@@ -62,6 +67,9 @@ func readStream(ctx context.Context, body io.Reader, handler ai.ChunkHandler) (a
 			Error struct{ Type, Message string } `json:"error"`
 		}
 		if err := json.Unmarshal([]byte(strings.Join(data, "\n")), &event); err != nil {
+			if eof {
+				return ai.TokenUsage{}, fmt.Errorf("anthropic stream ended before message_stop: %w", io.ErrUnexpectedEOF)
+			}
 			return ai.TokenUsage{}, fmt.Errorf("decode anthropic stream event: %w", err)
 		}
 		data = data[:0]

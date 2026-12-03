@@ -40,6 +40,7 @@ func (c *Client) ChatCompletion(ctx context.Context, text string) (*ai.Response,
 			PromptTokens:            resp.TokenUsage.PromptTokens,
 			CompletionTokens:        resp.TokenUsage.CompletionTokens,
 			TotalTokens:             resp.TokenUsage.TotalTokens,
+			PromptTokensDetails:     resp.TokenUsage.PromptTokensDetails,
 			CompletionTokensDetails: resp.TokenUsage.CompletionTokensDetails,
 		},
 	}, nil

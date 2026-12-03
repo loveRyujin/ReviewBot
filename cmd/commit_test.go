@@ -8,6 +8,7 @@ import (
 
 	"github.com/fatih/color"
 	"github.com/loveRyujin/ReviewBot/ai"
+	"github.com/loveRyujin/ReviewBot/pkg/config"
 	"github.com/loveRyujin/ReviewBot/prompt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,4 +94,38 @@ func TestTranslateContentNamesWhatItTranslates(t *testing.T) {
 	assert.Equal(t, "已翻译", got)
 	assert.Contains(t, out.String(), "Translating the commit message to Simplified Chinese")
 	assert.NotContains(t, out.String(), "review summary")
+}
+
+func TestSanitizeCommitPrefix(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{in: "feat", want: "feat"},
+		{in: "  fix(cli): \n", want: "fix(cli)"},
+		{in: "`refactor`:", want: "refactor"},
+		{in: `"docs"`, want: "docs"},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, sanitizeCommitPrefix(tt.in))
+	}
+}
+
+func TestDisplayCommitModel(t *testing.T) {
+	cfg := config.NewDefault()
+	assert.Equal(t, config.DefaultModel, displayCommitModel(cfg))
+
+	cfg.AI.Provider = ai.DeepSeek.String()
+	assert.Equal(t, "deepseek-chat", displayCommitModel(cfg))
+
+	cfg.AI.Provider = ai.Cursor.String()
+	assert.Equal(t, "account default", displayCommitModel(cfg))
+
+	cfg.AI.Model = "composer-2.5"
+	assert.Equal(t, "composer-2.5", displayCommitModel(cfg))
+}
+
+func TestCommitCommandFlagsAndDescription(t *testing.T) {
+	assert.NotNil(t, commitCmd.PersistentFlags().Lookup("max_input_size"))
+	assert.Equal(t, "Automatically generate commit message", commitCmd.Short)
 }

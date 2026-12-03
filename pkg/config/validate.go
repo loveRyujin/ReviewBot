@@ -3,8 +3,11 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strings"
+
+	"github.com/loveRyujin/ReviewBot/proxy"
 )
 
 var (
@@ -37,10 +40,18 @@ func (g GitConfig) Validate() error {
 	if g.MaxInputSize <= 0 {
 		return fmt.Errorf("max_input_size must be > 0")
 	}
-	if g.Lang != "" {
-		if _, ok := supportedLangs[g.Lang]; !ok {
-			return fmt.Errorf("%w: %s", errInvalidLanguage, g.Lang)
-		}
+	if err := validateLanguage(g.Lang); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateLanguage(lang string) error {
+	if lang == "" {
+		return nil
+	}
+	if _, ok := supportedLangs[lang]; !ok {
+		return fmt.Errorf("%w: %s", errInvalidLanguage, lang)
 	}
 	return nil
 }
@@ -60,29 +71,55 @@ func (a AIConfig) Validate() error {
 	if a.MaxTokens <= 0 {
 		return fmt.Errorf("max_tokens must be > 0")
 	}
-	if a.Temperature < 0 || a.Temperature > 1 {
+	if !isFinite32(a.Temperature) || a.Temperature < 0 || a.Temperature > 1 {
 		return fmt.Errorf("temperature must be between 0 and 1")
 	}
-	if a.TopP < 0 || a.TopP > 1 {
+	if !isFinite32(a.TopP) || a.TopP < 0 || a.TopP > 1 {
 		return fmt.Errorf("top_p must be between 0 and 1")
 	}
+	if !isFinite32(a.PresencePenalty) {
+		return fmt.Errorf("presence_penalty must be a finite number")
+	}
+	if !isFinite32(a.FrequencyPenalty) {
+		return fmt.Errorf("frequency_penalty must be a finite number")
+	}
 	return nil
+}
+
+func isFinite32(v float32) bool {
+	f := float64(v)
+	return !math.IsNaN(f) && !math.IsInf(f, 0)
 }
 
 // Validate ensures proxy URLs and timeout constraints are valid.
 func (p ProxyConfig) Validate() error {
 	if p.ProxyURL != "" {
 		if _, err := url.ParseRequestURI(p.ProxyURL); err != nil {
-			return fmt.Errorf("proxy_url invalid: %w", err)
+			return fmt.Errorf("proxy_url invalid: %w", proxy.ErrInvalidURL)
 		}
 	}
 	if p.SocksURL != "" {
-		if _, err := url.ParseRequestURI(p.SocksURL); err != nil {
+		if err := proxy.ValidateSocksURL(p.SocksURL); err != nil {
 			return fmt.Errorf("socks_url invalid: %w", err)
 		}
 	}
 	if p.Timeout < 0 {
 		return fmt.Errorf("timeout must be >= 0")
+	}
+	return nil
+}
+
+// validateStored checks Config.Validate plus per-command runtime language
+// settings when persisting configuration edits (e.g. via config set).
+func (c *Config) validateStored() error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	if err := validateLanguage(c.Runtime.Review.OutputLang); err != nil {
+		return fmt.Errorf("runtime: review: %w", err)
+	}
+	if err := validateLanguage(c.Runtime.Commit.OutputLang); err != nil {
+		return fmt.Errorf("runtime: commit: %w", err)
 	}
 	return nil
 }

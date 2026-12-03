@@ -158,7 +158,7 @@ reviewbot auth logout openai       # revokes the sign-in
 - Sign-in opens your browser and receives the redirect on `http://127.0.0.1:1455/auth/callback` (another free port if 1455 is taken). On a remote machine, forward the port first (`ssh -L 1455:127.0.0.1:1455 <host>`), run `reviewbot auth login openai --port 1455` there, and open the printed URL locally.
 - Tokens are kept in `auth/chatgpt.json` in the configuration directory, readable only by you, and renew automatically; signing in again is only needed after 30 days without use or after a revocation.
 - Without `ai.model` (or with the built-in default `gpt-3.5-turbo`), the plan's first listed model is used. `auth status openai` lists the others.
-- Plan requests always go to `https://api.openai.com/v1`; `ai.base_url` is ignored so the sign-in never reaches another server. The `proxy` settings still apply.
+- Plan requests always go to `https://api.openai.com/v1`; `ai.base_url` is ignored so the sign-in never reaches another server. The `proxy` settings still apply (except `proxy.headers`, which are not sent to OpenAI).
 - When the plan limit is reached, ReviewBot stops with "Usage limit reached"; review your limits at https://chatgpt.com/settings/usage. Plus plans share a five-hour limit across all apps.
 
 #### Cursor (`cursor`)
@@ -178,7 +178,9 @@ reviewbot auth status cursor       # cursor-agent status and the models your acc
 - Cursor applies your account's user rules to every request, and `cursor-agent` keeps a local transcript of each request (including the diff) under `~/.cursor/projects/`.
 - A request takes several seconds or more, depending on the model. `auth logout cursor` does not sign you out of the Cursor CLI; run `cursor-agent logout` for that.
 
-### Network Timeout
+### Network & Proxy
+
+When neither `proxy.proxy_url` nor `proxy.socks_url` is set, ReviewBot honors standard proxy environment variables (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, and their lowercase forms; `NO_PROXY` applies only in this environment-proxy mode to bypass the proxy for matching hosts). Setting `proxy.proxy_url` overrides the environment with that HTTP proxy; setting `proxy.socks_url` routes requests through SOCKS5 and ignores `HTTP_PROXY` / `HTTPS_PROXY`. If both `proxy.proxy_url` and `proxy.socks_url` are set, `proxy.proxy_url` takes precedence.
 
 `proxy.timeout` (default 30s) bounds connecting and each pause while a response is being received, not a whole request, so a long streamed review is not cut off. Non-streaming requests may wait up to 10 minutes (or `proxy.timeout`, if longer) for the model to finish.
 

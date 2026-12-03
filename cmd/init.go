@@ -27,6 +27,10 @@ var initCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if model.Cancelled() {
+			color.Yellow("Configuration initialization cancelled.")
+			return nil
+		}
 
 		dir, err := resolveDefaultConfigDir()
 		if err != nil {

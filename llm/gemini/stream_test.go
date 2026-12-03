@@ -14,6 +14,27 @@ import (
 	"google.golang.org/genai"
 )
 
+type chatModels struct {
+	*genai.Models
+	resp *genai.GenerateContentResponse
+	err  error
+}
+
+func (m *chatModels) GenerateContent(_ context.Context, _ string, _ []*genai.Content, _ *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
+	return m.resp, m.err
+}
+
+func TestChatCompletionBlocked(t *testing.T) {
+	models := &chatModels{
+		resp: &genai.GenerateContentResponse{
+			Candidates: []*genai.Candidate{{FinishReason: genai.FinishReasonSafety}},
+		},
+	}
+	resp, err := (&Client{models: models}).ChatCompletion(t.Context(), "review")
+	require.Nil(t, resp)
+	require.ErrorContains(t, err, "SAFETY")
+}
+
 type streamModels struct {
 	*genai.Models
 	ctx    context.Context
@@ -68,6 +89,7 @@ func TestStreamChatCompletion(t *testing.T) {
 	require.NoError(t, err)
 	require.Same(t, ctx, models.ctx)
 	require.Equal(t, []string{"one", " ", "two"}, received)
+	require.Contains(t, output.String(), "\n==================================================")
 	require.Contains(t, output.String(), "Prompt tokens: 5 (CachedTokens: 2), Completion tokens: 3, Total tokens: 8")
 }
 

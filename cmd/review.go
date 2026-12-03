@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -79,6 +80,16 @@ func getDiffContent(args []string) (string, error) {
 	case "", ModeLocal:
 		g := globalConfig.GitCommandConfig().New()
 		gitDiffContent, err = g.DiffFiles()
+		if err != nil {
+			return "", err
+		}
+		maxSize := globalConfig.Git.MaxInputSize
+		if maxSize <= 0 {
+			return "", fmt.Errorf("invalid max_input_size: %d", maxSize)
+		}
+		if len(gitDiffContent) >= maxSize {
+			return "", errInputTooLarge
+		}
 	case ModeExternal:
 		if len(args) != 0 { // get git diff content from arguments
 			if len(args[0]) >= globalConfig.Git.MaxInputSize {
@@ -247,7 +258,11 @@ func processFileInput(filepath string) (string, error) {
 
 // processStdinInput reads the diff content from stdin
 func processStdinInput() (string, error) {
-	if !hasStdinInput() {
+	hasInput, err := hasStdinInput()
+	if err != nil {
+		return "", err
+	}
+	if !hasInput {
 		return "", nil
 	}
 
@@ -270,13 +285,13 @@ func processStdinInput() (string, error) {
 }
 
 // hasStdinInput checks if there is input from stdin.
-func hasStdinInput() bool {
+func hasStdinInput() (bool, error) {
 	fi, err := os.Stdin.Stat()
 	if err != nil {
-		cobra.CheckErr(err)
+		return false, err
 	}
 
-	return (fi.Mode() & os.ModeCharDevice) == 0
+	return (fi.Mode() & os.ModeCharDevice) == 0, nil
 }
 
 // errInputTooLarge reports diff input at or over git.max_input_size.

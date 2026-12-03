@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -162,12 +163,14 @@ func SetFileValues(opts LoadOptions, values map[string]any) (string, error) {
 	// Viper's AllSettings flattens keys and drops empty maps. Edit the
 	// decoded document so unrelated settings survive a read/write cycle.
 	document := make(map[string]any)
+	beforeValid := true
 	data, err := os.ReadFile(path)
 	switch {
 	case err == nil:
 		if err := decoder.Decode(data, document); err != nil {
 			return "", err
 		}
+		beforeValid = validateEncodedConfig(format, data) == nil
 	case errors.Is(err, os.ErrNotExist):
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return "", err
@@ -175,20 +178,60 @@ func SetFileValues(opts LoadOptions, values map[string]any) (string, error) {
 	default:
 		return "", err
 	}
+
+	encoder, err := codecs.Encoder(format)
+	if err != nil {
+		return "", err
+	}
+
+	// Validate the newly supplied values against defaults first, so invalid
+	// edits are always rejected without deadlocking users repairing legacy
+	// config files that have multiple pre-existing invalid fields.
+	editedDoc := make(map[string]any)
+	for key, value := range values {
+		if err := setDocumentValue(editedDoc, key, value); err != nil {
+			return "", err
+		}
+	}
+	editedData, err := encoder.Encode(editedDoc)
+	if err != nil {
+		return "", err
+	}
+	if err := validateEncodedConfig(format, editedData); err != nil {
+		return "", err
+	}
+
 	for key, value := range values {
 		if err := setDocumentValue(document, key, value); err != nil {
 			return "", err
 		}
 	}
-	encoder, err := codecs.Encoder(format)
-	if err != nil {
-		return "", err
-	}
 	data, err = encoder.Encode(document)
 	if err != nil {
 		return "", err
 	}
+	if beforeValid {
+		if err := validateEncodedConfig(format, data); err != nil {
+			return "", err
+		}
+	}
 	return path, os.WriteFile(path, data, 0o600)
+}
+
+// validateEncodedConfig decodes the candidate config document with defaults
+// and verifies it passes Config.Validate before writing it to disk.
+func validateEncodedConfig(format string, data []byte) error {
+	v := viper.NewWithOptions(viper.ExperimentalBindStruct())
+	setDefaults(v)
+	v.SetConfigType(format)
+	if err := v.ReadConfig(bytes.NewReader(data)); err != nil {
+		return err
+	}
+	cfg := NewDefault()
+	if err := v.Unmarshal(cfg); err != nil {
+		return err
+	}
+	return cfg.validateStored()
 }
 
 // Match the longest existing key first, as Viper also accepts dotted keys.

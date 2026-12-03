@@ -151,7 +151,7 @@ reviewbot auth logout openai       # 吊销登录
 - 登录会打开浏览器，并在 `http://127.0.0.1:1455/auth/callback` 接收回调（1455 被占用时改用其他空闲端口）。在远程机器上，先转发端口（`ssh -L 1455:127.0.0.1:1455 <主机>`），在远程运行 `reviewbot auth login openai --port 1455`，再在本地浏览器打开输出的链接。
 - 令牌保存在配置目录下的 `auth/chatgpt.json`，仅当前用户可读，并会自动续期；只有连续 30 天未使用或登录被吊销后才需要重新登录。
 - 未设置 `ai.model`（或仍为内置默认值 `gpt-3.5-turbo`）时，使用套餐列出的第一个模型；`auth status openai` 可查看其余模型。
-- 套餐请求始终发往 `https://api.openai.com/v1`，会忽略 `ai.base_url`，确保登录凭证不会发往其他服务器；`proxy` 配置仍然生效。
+- 套餐请求始终发往 `https://api.openai.com/v1`，会忽略 `ai.base_url`，确保登录凭证不会发往其他服务器；`proxy` 代理配置仍然生效（但不会发送自定义 `proxy.headers`）。
 - 达到套餐额度时，ReviewBot 会提示 "Usage limit reached"，可在 https://chatgpt.com/settings/usage 查看用量。Plus 套餐的 5 小时额度由所有应用共享。
 
 #### Cursor（`cursor`）
@@ -171,7 +171,9 @@ reviewbot auth status cursor       # cursor-agent status，以及账号可用的
 - Cursor 会把账号上设置的用户规则应用到每次请求；`cursor-agent` 还会在 `~/.cursor/projects/` 下保存每次请求的本地记录（包括 diff）。
 - 每次请求耗时数秒或更长，取决于模型。`auth logout cursor` 不会退出 Cursor 命令行的登录，如需退出请运行 `cursor-agent logout`。
 
-### 网络超时
+### 网络代理与超时
+
+未配置 `proxy.proxy_url` 和 `proxy.socks_url` 时，ReviewBot 会默认读取标准代理环境变量（`HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` 及对应小写形式；其中 `NO_PROXY` 仅在该环境变量代理模式下生效，用于让匹配目标直连）。显式配置 `proxy.proxy_url` 时优先使用该 HTTP 代理；显式配置 `proxy.socks_url` 时走 SOCKS5 代理并忽略 `HTTP_PROXY` / `HTTPS_PROXY`。若同时配置了 `proxy.proxy_url` 与 `proxy.socks_url`，则优先使用 `proxy.proxy_url`。
 
 `proxy.timeout`（默认 30 秒）限制的是建立连接，以及接收响应时每两次收到数据之间的间隔，而不是整个请求的时长，因此较长的流式审查不会被中途切断。非流式请求最长会等待 10 分钟（若 `proxy.timeout` 更长则以其为准）让模型生成完毕。
 
