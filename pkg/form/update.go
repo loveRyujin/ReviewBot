@@ -156,7 +156,9 @@ func chooseIfUpdateGitConfig(msg tea.Msg, m *Model) (tea.Model, tea.Cmd) {
 		case "enter":
 			mode := m.choices[m.cursor]
 			if mode == "false" {
-				return m, tea.Quit
+				m.steps = 3
+				m.cursor = 0
+				return m, nil
 			}
 
 			m.steps = 2

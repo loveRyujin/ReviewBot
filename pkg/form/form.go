@@ -17,8 +17,9 @@ var (
 )
 
 type Model struct {
-	cursor int
-	steps  int
+	cursor    int
+	steps     int
+	cancelled bool
 
 	choices []string
 
@@ -52,6 +53,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if msg, ok := msg.(tea.KeyMsg); ok {
 		k := msg.String()
 		if k == "esc" || k == "ctrl+c" {
+			m.cancelled = true
 			return m, tea.Quit
 		}
 	}
@@ -89,6 +91,11 @@ func (m *Model) View() string {
 	}
 
 	return fmt.Sprint(s)
+}
+
+// Cancelled reports whether the user aborted the form with Esc or Ctrl+C.
+func (m *Model) Cancelled() bool {
+	return m.cancelled
 }
 
 func (m *Model) Provider() string {
