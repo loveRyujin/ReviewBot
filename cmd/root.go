@@ -34,8 +34,8 @@ var rootCmd = &cobra.Command{
 	Short:        "A command-line tool that helps generate git commit messages, code reviews, etc.",
 	SilenceUsage: true,
 	Run: func(cmd *cobra.Command, args []string) {
-		welcome()
 		version.PrintAndExitIfRequested()
+		welcome()
 	},
 }
 
@@ -115,6 +115,9 @@ func loadCommandConfig(cmd *cobra.Command, _ []string) error {
 	}
 	if flags.Changed("ai-auth") {
 		ov.Auth = aiAuthFlag
+	}
+	if flags.Changed("output_lang") && outputLang != "" {
+		ov.Git.Lang = outputLang
 	}
 
 	globalConfig, err = config.Load(opts)
