@@ -1,6 +1,6 @@
 # Tool versions for local development, matching CI (.github/workflows):
-# Go 1.25 (go.mod requires 1.25.0) and golangci-lint v2.10.
+# Go 1.26 (go.mod requires 1.26.0) and golangci-lint v2.10.
 # Run `mise install` once; `mise trust` may be needed first.
 [tools]
-go = "1.25"
+go = "1.26"
 golangci-lint = "2.10"
