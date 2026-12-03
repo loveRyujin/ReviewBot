@@ -15,7 +15,7 @@ An AI-powered command-line tool that helps developers generate commit messages, 
 ## Installation
 
 - **Download Pre-built Binaries**: Get the latest release from [Releases](https://github.com/loveRyujin/ReviewBot/releases) and add the directory to your `PATH`.
-- **Build from Source** (requires Go >= 1.24.0):
+- **Build from Source** (requires Go >= 1.25.0):
   ```sh
   git clone https://github.com/loveRyujin/ReviewBot.git
   cd ReviewBot

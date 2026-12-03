@@ -14,7 +14,7 @@
 
 ## 安装方式
 - **下载发布包**：从 [Release](https://github.com/loveRyujin/ReviewBot/releases) 获取预编译二进制，并将所在目录加入 `PATH`。
-- **源码安装**（需要 Go >= 1.24.0）：
+- **源码安装**（需要 Go >= 1.25.0）：
   ```sh
   git clone https://github.com/loveRyujin/ReviewBot.git
   cd ReviewBot

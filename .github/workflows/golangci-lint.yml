@@ -18,7 +18,7 @@ jobs:
       # Report every OS; one failure should not cancel the others.
       fail-fast: false
       matrix:
-        go: ['1.24']
+        go: ['1.25']
         os: [ubuntu-latest, macos-latest, windows-latest]
     name: lint
     runs-on: ${{ matrix.os }}
