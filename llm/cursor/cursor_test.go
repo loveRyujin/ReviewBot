@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/loveRyujin/ReviewBot/ai"
 	"github.com/stretchr/testify/assert"
@@ -267,4 +268,14 @@ func TestRecordedStream(t *testing.T) {
 	require.NoError(t, res.result())
 	assert.Equal(t, res.Result, got.String())
 	assert.Equal(t, 1, strings.Count(got.String(), "查看工作区中是否存在完整文件以获取更多上下文。"))
+}
+
+func TestClassifyTruncatesUTF8Safely(t *testing.T) {
+	// Prefix with a single ASCII byte so byte 600 falls inside a 3-byte rune
+	// (1 + 199*3 = 598, leaving 2 bytes of the 200th rune under byte slicing).
+	longChinese := "a" + strings.Repeat("错", 700)
+	err := classify(longChinese, nil)
+	require.Error(t, err)
+	assert.True(t, utf8.ValidString(err.Error()), "truncated error must stay valid UTF-8")
+	assert.Equal(t, "a"+strings.Repeat("错", 599)+"...", err.Error())
 }

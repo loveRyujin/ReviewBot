@@ -312,8 +312,8 @@ func stripANSI(s string) string { return ansi.ReplaceAllString(s, "") }
 func classify(msg string, cause error) error {
 	low := strings.ToLower(msg)
 	short := msg
-	if len(short) > 600 {
-		short = short[:600] + "..."
+	if runes := []rune(short); len(runes) > 600 {
+		short = string(runes[:600]) + "..."
 	}
 	mk := func(kind ai.ErrorKind, message, hint string) error {
 		return &ai.Error{Kind: kind, Message: message, Hint: hint, Err: cause}

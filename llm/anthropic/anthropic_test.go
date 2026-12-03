@@ -140,6 +140,38 @@ data: {"type":"message_stop"}
 	assert.Equal(t, 17, got.TotalTokens)
 }
 
+func TestStreamMessageStopAtEOF(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{
+			name: "no trailing newline",
+			body: "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":3,\"output_tokens\":1}}}\n\ndata: {\"type\":\"message_stop\"}",
+		},
+		{
+			name: "single trailing newline without blank line",
+			body: "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":3,\"output_tokens\":1}}}\n\ndata: {\"type\":\"message_stop\"}\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := readStream(t.Context(), strings.NewReader(tc.body), nil)
+			require.NoError(t, err)
+			assert.Equal(t, 3, got.PromptTokens)
+			assert.Equal(t, 1, got.CompletionTokens)
+		})
+	}
+}
+
+func TestStreamTruncatedMidLineAtEOFReturnsUnexpectedEOF(t *testing.T) {
+	body := strings.NewReader(`data: {"type":"content_bl`)
+	_, err := readStream(t.Context(), body, nil)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Contains(t, err.Error(), "before message_stop")
+	assert.NotContains(t, err.Error(), "decode anthropic stream event")
+}
+
 func TestStreamErrors(t *testing.T) {
 	handlerErr := errors.New("handler stopped")
 	for _, tc := range []struct{ name, event, want string }{

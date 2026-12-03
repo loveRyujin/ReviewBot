@@ -42,7 +42,13 @@ func (c *Client) ChatCompletion(ctx context.Context, text string) (*ai.Response,
 		return nil, err
 	}
 
-	result := &ai.Response{Text: resp.Text()}
+	reply := resp.Text()
+	if reply == "" {
+		if reason := streamBlockReason(resp); reason != "" {
+			return nil, fmt.Errorf("response blocked by Gemini: %s", reason)
+		}
+	}
+	result := &ai.Response{Text: reply}
 	result.TokenUsage = usageFromMetadata(resp.UsageMetadata)
 
 	return result, nil
@@ -81,7 +87,6 @@ func (c *Client) StreamChatCompletion(ctx context.Context, text string, handler 
 	for chunk, err := range stream {
 		if err != nil {
 			if errors.Is(err, io.EOF) {
-				color.Yellow("\n==================================================")
 				break
 			}
 			return err
@@ -121,6 +126,7 @@ func (c *Client) StreamChatCompletion(ctx context.Context, text string, handler 
 	if !wroteText && blockReason != "" {
 		return fmt.Errorf("response blocked by Gemini: %s", blockReason)
 	}
+	color.Yellow("\n==================================================")
 	color.Magenta(tokenUsage.String())
 
 	return nil
