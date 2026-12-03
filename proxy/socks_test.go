@@ -251,6 +251,8 @@ func TestParseSocksURL(t *testing.T) {
 		{name: "missing host", raw: "socks5://:1080", wantErr: "missing host"},
 		{name: "unparsable", raw: "socks5://%zz", wantErr: "invalid SOCKS URL"},
 		{name: "unparsable with password", raw: "socks5://bob:hunter2@%zz", wantErr: "invalid SOCKS URL"},
+		{name: "password with unencoded slash", raw: "socks5://bob:S3CRETX/Y@proxy.example:1080", wantErr: "invalid SOCKS URL"},
+		{name: "password with unencoded question mark", raw: "socks5://bob:S3CRETX?Y@proxy.example:1080", wantErr: "invalid SOCKS URL"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -259,6 +261,7 @@ func TestParseSocksURL(t *testing.T) {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErr)
 				assert.NotContains(t, err.Error(), "hunter2")
+				assert.NotContains(t, err.Error(), "S3CRETX")
 				return
 			}
 			require.NoError(t, err)

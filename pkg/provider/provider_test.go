@@ -288,3 +288,45 @@ func TestCursor(t *testing.T) {
 
 	assert.Empty(t, Notice(cfgFor("openai", "", "k")))
 }
+
+func TestChatGPTAuthAndPlanClientOmitCustomProxyHeaders(t *testing.T) {
+	isolate(t)
+	signIn(t)
+
+	var seenAuthHeader, seenPlanHeader string
+	authServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenAuthHeader = r.Header.Get("X-Gateway-Key")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer authServer.Close()
+
+	planServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenPlanHeader = r.Header.Get("X-Gateway-Key")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"models":[{"slug":"gpt-plan","display_name":"GPT Plan","visibility":"list"}]}`)
+	}))
+	defer planServer.Close()
+
+	previous := planBaseURL
+	planBaseURL = planServer.URL
+	t.Cleanup(func() { planBaseURL = previous })
+
+	cfg := cfgFor("openai", "subscription", "")
+	cfg.Proxy.Headers = []string{"X-Gateway-Key=secret"}
+
+	authClient, err := ChatGPTAuth(cfg)
+	require.NoError(t, err)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, authServer.URL, nil)
+	require.NoError(t, err)
+	resp, err := authClient.HTTP.Do(req)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	assert.Empty(t, seenAuthHeader, "custom proxy.headers must not be sent to OAuth endpoints")
+
+	planClient, err := PlanClient(cfg)
+	require.NoError(t, err)
+	models, err := planClient.Models(t.Context())
+	require.NoError(t, err)
+	require.Len(t, models, 1)
+	assert.Empty(t, seenPlanHeader, "custom proxy.headers must not be sent to ChatGPT plan endpoints")
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/loveRyujin/ReviewBot/llm/openai"
 	"github.com/loveRyujin/ReviewBot/pkg/auth/chatgpt"
 	"github.com/loveRyujin/ReviewBot/pkg/config"
+	"github.com/loveRyujin/ReviewBot/proxy"
 )
 
 // Auth is how a provider is accessed.
@@ -197,6 +198,14 @@ func openAIWithKey(_ context.Context, cfg *config.Config, _ Auth) (ai.TextGenera
 	return cfg.OpenAIConfig().New(cfg.ProxyConfig())
 }
 
+// planProxyConfig returns the proxy settings for OpenAI's own endpoints
+// without custom API gateway headers.
+func planProxyConfig(cfg *config.Config) *proxy.Config {
+	proxyCfg := cfg.ProxyConfig()
+	proxyCfg.Headers = nil
+	return proxyCfg
+}
+
 // ChatGPTAuth is the sign-in kept in ReviewBot's config dir, using the
 // configured proxy.
 func ChatGPTAuth(cfg *config.Config) (*chatgpt.Client, error) {
@@ -204,7 +213,7 @@ func ChatGPTAuth(cfg *config.Config) (*chatgpt.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	httpClient, err := cfg.ProxyConfig().New()
+	httpClient, err := planProxyConfig(cfg).New()
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +227,7 @@ func PlanClient(cfg *config.Config) (*openai.PlanClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	return (&openai.PlanConfig{BaseURL: planBaseURL, Model: chosenModel(cfg), Token: auth.Token}).New(cfg.ProxyConfig())
+	return (&openai.PlanConfig{BaseURL: planBaseURL, Model: chosenModel(cfg), Token: auth.Token}).New(planProxyConfig(cfg))
 }
 
 func openAIWithPlan(ctx context.Context, cfg *config.Config, _ Auth) (ai.TextGenerator, error) {
