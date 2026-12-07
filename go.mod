@@ -8,10 +8,10 @@ require (
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/common-nighthawk/go-figure v0.0.0-20210622060536-734e95fb86be
-	github.com/coreos/go-oidc/v3 v3.21.0
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/erikgeiser/promptkit v0.12.0
 	github.com/fatih/color v1.19.0
-	github.com/go-jose/go-jose/v4 v4.1.4
+	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/gofrs/flock v0.13.2
 	github.com/gosuri/uitable v0.0.4
 	github.com/rodaine/table v1.4.1
@@ -22,7 +22,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/net v0.63.0
 	golang.org/x/term v0.48.0
-	google.golang.org/genai v1.79.1
+	google.golang.org/genai v1.80.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
